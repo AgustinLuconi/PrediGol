@@ -1,6 +1,7 @@
 import { getLeagueBySlug } from "../config/leagues";
-import { Fixture, LeagueAverages, Team, TeamStats } from "../types";
+import { DataSource, Fixture, LeagueAverages, Team, TeamStats } from "../types";
 import { fetchLeagueStandingsStats, fetchUpcomingFixtures, isLiveModeAvailable } from "./apiFootballClient";
+import { computeHistoricalDataset, hasSufficientHistoricalData } from "./historicalDataProvider";
 import { getOrFetch } from "./cache";
 import {
   getMockFixtures,
@@ -11,28 +12,55 @@ import {
 
 const CACHE_TTL_MS = (Number(process.env.CACHE_TTL_MINUTES) || 30) * 60 * 1000;
 
-export type DataSource = "live" | "demo";
-
 export interface LeagueDataset {
   teams: Team[];
   fixtures: Fixture[];
   statsByTeamId: Map<number, TeamStats>;
   averages: LeagueAverages;
   source: DataSource;
+  historicalMatchesUsed?: number;
 }
 
 let liveModeWarned = false;
 
+function mergeTeams(primary: Team[], secondary: Team[]): Team[] {
+  const byId = new Map<number, Team>();
+  for (const team of secondary) byId.set(team.id, team);
+  for (const team of primary) byId.set(team.id, team); // primary gana si hay colisión de id
+  return [...byId.values()];
+}
+
+/**
+ * Las estadísticas "en vivo" y las "históricas" sólo tienen sentido combinadas
+ * con partidos que vengan de la misma API (comparten el espacio de ids de
+ * equipo de API-FOOTBALL). Por eso el historial local nunca se mezcla con los
+ * fixtures de demostración, que usan ids sintéticos propios.
+ */
 async function tryLiveDataset(leagueSlug: string): Promise<LeagueDataset | null> {
   const league = getLeagueBySlug(leagueSlug);
   if (!league || !isLiveModeAvailable()) return null;
 
   try {
     return await getOrFetch(`live-dataset:${leagueSlug}`, CACHE_TTL_MS, async () => {
-      const [fixtures, stats] = await Promise.all([
-        fetchUpcomingFixtures(league),
-        fetchLeagueStandingsStats(league),
-      ]);
+      const fixtures = await fetchUpcomingFixtures(league);
+      if (fixtures.length === 0) return null;
+
+      if (hasSufficientHistoricalData(league.slug)) {
+        const historical = computeHistoricalDataset(league.slug);
+        return {
+          teams: mergeTeams(historical.teams, [
+            ...fixtures.map((f) => f.homeTeam),
+            ...fixtures.map((f) => f.awayTeam),
+          ]),
+          fixtures,
+          statsByTeamId: historical.statsByTeamId,
+          averages: historical.averages,
+          source: "historical" as const,
+          historicalMatchesUsed: historical.matchesUsed,
+        };
+      }
+
+      const stats = await fetchLeagueStandingsStats(league);
       return {
         teams: stats.teams,
         fixtures,

@@ -38,16 +38,28 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
   - Líneas de over/under de goles (1.5, 2.5, 3.5)
   - Probabilidad de que ambos equipos anoten (BTTS)
   - Un nivel de confianza según la cantidad de partidos analizados
-- **Doble fuente de datos** (`src/services/dataProvider.ts`):
-  - **Modo demo** (por defecto, sin configuración): usa datos de ejemplo
-    generados de forma determinística (`src/data/mock`) con equipos reales de
-    cada competición, para que la app funcione "out of the box" sin
-    necesidad de una API key.
-  - **Modo en vivo**: si se configura `API_FOOTBALL_KEY`, consume fixtures y
-    estadísticas reales desde [API-FOOTBALL](https://www.api-football.com/).
-    Si la API externa falla o no tiene datos para una competición (p. ej. el
-    Mundial fuera de su ventana de disputa), la app cae automáticamente al
-    modo demo para esa liga.
+- **Tres fuentes de datos** (`src/services/dataProvider.ts`), en orden de preferencia:
+  1. **Historial local (`historical`)**: si poblaste la base de datos con
+     `npm run ingest` (ver más abajo), las estadísticas de cada equipo se
+     calculan a partir de varias temporadas de partidos reales guardados en
+     SQLite, ponderando los partidos más recientes por sobre los antiguos
+     (decaimiento exponencial). Es la fuente más precisa.
+  2. **En vivo (`live`)**: si configurás `API_FOOTBALL_KEY` pero todavía no
+     corriste la ingesta, se usa la tabla de posiciones actual de
+     [API-FOOTBALL](https://www.api-football.com/) como estadística.
+  3. **Demo (`demo`)**: sin API key, datos de ejemplo generados de forma
+     determinística (`src/data/mock`) con equipos reales de cada
+     competición, para que la app funcione "out of the box".
+
+  Si la API externa falla o no tiene datos para una competición (p. ej. el
+  Mundial fuera de su ventana de disputa), la app cae automáticamente al
+  siguiente nivel de la lista.
+- **Historial de partidos** (`src/db/`, `src/services/historicalDataProvider.ts`):
+  base SQLite local (vía el módulo nativo `node:sqlite`, sin dependencias de
+  compilación) que guarda partidos finalizados de varias temporadas por
+  competición. El cálculo de estadísticas pondera cada partido según su
+  antigüedad (vida media de ~260 días), para que el rendimiento reciente
+  pese más que el de hace dos o tres temporadas.
 - Cache en memoria con TTL configurable para no exceder límites de la API externa.
 
 ### Frontend (`client/`)
@@ -61,7 +73,7 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
 
 ## Requisitos
 
-- Node.js >= 18
+- Node.js >= 22.5 (el backend usa el módulo nativo `node:sqlite` para el historial de partidos)
 
 ## Instalación
 
@@ -87,6 +99,41 @@ API_FOOTBALL_SEASON=2024
 
 Sin `API_FOOTBALL_KEY`, la aplicación funciona igualmente en **modo demo**
 con datos de ejemplo realistas para las 10 competiciones.
+
+## Poblar el historial de partidos (predicciones más precisas)
+
+Con una `API_FOOTBALL_KEY` configurada, podés descargar varias temporadas de
+resultados reales y guardarlas en una base SQLite local. El motor de
+predicción usa automáticamente ese historial (ponderado por antigüedad) en
+lugar de la tabla de posiciones de la temporada actual, lo que mejora
+notablemente la precisión.
+
+```bash
+# Todas las competiciones, últimas 2 temporadas (por defecto)
+npm run ingest
+
+# Una liga puntual, más temporadas
+npm run ingest -- --leagues=premier-league --season-count=4
+
+# Temporadas específicas (útil para copas/mundiales, cuyo "season"
+# es el año del torneo, no una temporada anual)
+npm run ingest -- --leagues=mundial --seasons=2022,2018,2014
+
+# Ajustar la pausa entre pedidos si tu plan de API-FOOTBALL tiene
+# un límite de requests por minuto más estricto (por defecto 1300ms)
+npm run ingest -- --delay-ms=2000
+```
+
+El plan gratuito de API-FOOTBALL tiene límite de requests diarios: el script
+ya espera entre pedidos y podés correrlo en varias tandas (por liga) si hace
+falta. Podés revisar cuántos partidos hay guardados por competición con:
+
+```
+GET /api/leagues/:slug/history-status
+```
+
+La ubicación del archivo SQLite se puede cambiar con `HISTORICAL_DB_PATH`
+en tu `.env` (por defecto `server/data/predigol.sqlite`, ignorado por git).
 
 ## Desarrollo
 
@@ -121,9 +168,11 @@ queda en `client/dist` y puede desplegarse en cualquier hosting estático
 npm test
 ```
 
-Corre las pruebas del motor de predicción (`server/src/tests`), que validan
-que las probabilidades sumen 1, que la ventaja de localía se refleje
-correctamente y que un equipo más fuerte sea favorito.
+Corre las pruebas del motor de predicción y de la capa de historial
+(`server/src/tests`), que validan que las probabilidades sumen 1, que la
+ventaja de localía se refleje correctamente, que un equipo más fuerte sea
+favorito, y que el decaimiento por antigüedad pondere correctamente los
+partidos recientes por sobre los viejos.
 
 ## Endpoints principales de la API
 
@@ -134,6 +183,7 @@ correctamente y que un equipo más fuerte sea favorito.
 | GET | `/api/leagues/:slug/teams` | Equipos y sus estadísticas |
 | GET | `/api/leagues/:slug/fixtures/:id/predict` | Predicción de un partido puntual |
 | GET | `/api/leagues/:slug/predictions` | Predicciones de todos los próximos partidos |
+| GET | `/api/leagues/:slug/history-status` | Estado del historial ingerido (partidos y temporadas guardadas) |
 
 ## Notas
 

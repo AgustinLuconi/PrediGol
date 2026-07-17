@@ -71,7 +71,7 @@ export interface PredictionResult {
   bothTeamsToScore: { yes: number; no: number };
   formFactor: { home: number; away: number };
   confidence: "baja" | "media" | "alta";
-  dataSource: "live" | "demo";
+  dataSource: DataSource;
 }
 
-export type DataSource = "live" | "demo";
+export type DataSource = "live" | "demo" | "historical";

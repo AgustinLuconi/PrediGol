@@ -15,9 +15,10 @@
     "build:server": "npm run build --workspace=server",
     "build:client": "npm run build --workspace=client",
     "start": "npm run start --workspace=server",
-    "test": "npm run test --workspace=server"
+    "test": "npm run test --workspace=server",
+    "ingest": "npm run ingest --workspace=server --"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.5.0"
   }
 }

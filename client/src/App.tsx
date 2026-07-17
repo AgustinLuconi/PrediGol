@@ -18,6 +18,7 @@ export default function App() {
   const [predictions, setPredictions] = useState<{ fixture: Fixture; prediction: PredictionResult }[]>([]);
   const [teams, setTeams] = useState<(Team & { stats: TeamStats | null })[]>([]);
   const [source, setSource] = useState<DataSource>("demo");
+  const [historicalMatchesUsed, setHistoricalMatchesUsed] = useState<number | undefined>(undefined);
 
   const [loadingLeagues, setLoadingLeagues] = useState(true);
   const [loadingContent, setLoadingContent] = useState(false);
@@ -43,15 +44,17 @@ export default function App() {
     const load = async () => {
       try {
         if (tab === "partidos") {
-          const { predictions, source } = await getAllPredictions(selectedLeague);
+          const { predictions, source, historicalMatchesUsed } = await getAllPredictions(selectedLeague);
           if (cancelled) return;
           setPredictions(predictions);
           setSource(source);
+          setHistoricalMatchesUsed(historicalMatchesUsed);
         } else {
-          const { teams, source } = await getTeams(selectedLeague);
+          const { teams, source, historicalMatchesUsed } = await getTeams(selectedLeague);
           if (cancelled) return;
           setTeams(teams);
           setSource(source);
+          setHistoricalMatchesUsed(historicalMatchesUsed);
         }
       } catch (err) {
         if (!cancelled) setError((err as Error).message);
@@ -80,7 +83,7 @@ export default function App() {
                 <p className="text-xs text-slate-500">Predicciones estadísticas de partidos de fútbol</p>
               </div>
             </div>
-            <SourceBadge source={source} />
+            <SourceBadge source={source} historicalMatchesUsed={historicalMatchesUsed} />
           </div>
         </div>
       </header>

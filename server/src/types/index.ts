@@ -1,5 +1,14 @@
 export type LeagueTier = "liga" | "copa" | "seleccion";
 
+/**
+ * "historical" indica que las estadísticas de los equipos se calcularon a
+ * partir del historial de varias temporadas guardado localmente (ver
+ * server/src/scripts/ingestHistoricalData.ts), lo cual da predicciones más
+ * precisas que la foto de la tabla de posiciones actual ("live") o los
+ * datos de ejemplo ("demo").
+ */
+export type DataSource = "live" | "demo" | "historical";
+
 export interface LeagueConfig {
   slug: string;
   name: string;
@@ -77,5 +86,5 @@ export interface PredictionResult {
   bothTeamsToScore: { yes: number; no: number };
   formFactor: { home: number; away: number };
   confidence: "baja" | "media" | "alta";
-  dataSource: "live" | "demo";
+  dataSource: DataSource;
 }

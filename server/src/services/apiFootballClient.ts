@@ -84,6 +84,55 @@ export async function fetchUpcomingFixtures(league: LeagueConfig, count = 12): P
   });
 }
 
+interface ApiFinishedFixtureResponse {
+  response: Array<{
+    fixture: { id: number; date: string; status: { short: string } };
+    teams: {
+      home: { id: number; name: string };
+      away: { id: number; name: string };
+    };
+    goals: { home: number | null; away: number | null };
+  }>;
+}
+
+export interface FinishedMatch {
+  fixtureId: number;
+  date: string;
+  homeTeamId: number;
+  homeTeamName: string;
+  awayTeamId: number;
+  awayTeamName: string;
+  homeGoals: number;
+  awayGoals: number;
+  status: string;
+}
+
+/**
+ * Trae todos los partidos ya finalizados ("Full Time") de una liga en una
+ * temporada puntual. Se usa para poblar el historial local (ver
+ * src/scripts/ingestHistoricalData.ts), a diferencia de fetchUpcomingFixtures
+ * que sólo trae los próximos partidos a jugarse.
+ */
+export async function fetchFinishedFixtures(league: LeagueConfig, season: number): Promise<FinishedMatch[]> {
+  const { data } = await http.get<ApiFinishedFixtureResponse>("/fixtures", {
+    params: { league: league.apiFootballId, season, status: "FT" },
+  });
+
+  return data.response
+    .filter((item) => item.goals.home !== null && item.goals.away !== null)
+    .map((item) => ({
+      fixtureId: item.fixture.id,
+      date: item.fixture.date,
+      homeTeamId: item.teams.home.id,
+      homeTeamName: item.teams.home.name,
+      awayTeamId: item.teams.away.id,
+      awayTeamName: item.teams.away.name,
+      homeGoals: item.goals.home as number,
+      awayGoals: item.goals.away as number,
+      status: item.fixture.status.short,
+    }));
+}
+
 export interface LiveStatsResult {
   teams: Team[];
   statsByTeamId: Map<number, TeamStats>;

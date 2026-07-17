@@ -1,4 +1,5 @@
 import {
+  DataSource,
   Fixture,
   LeagueAverages,
   MatchResult,
@@ -107,7 +108,7 @@ export function predictMatch(
   homeStats: TeamStats,
   awayStats: TeamStats,
   leagueAvg: LeagueAverages,
-  dataSource: "live" | "demo"
+  dataSource: DataSource
 ): PredictionResult {
   const homeStrength = computeTeamStrength(homeStats, leagueAvg);
   const awayStrength = computeTeamStrength(awayStats, leagueAvg);

@@ -17,13 +17,16 @@ export function getLeagues(): Promise<{ leagues: LeagueConfig[] }> {
 
 export function getFixtures(
   leagueSlug: string
-): Promise<{ league: LeagueConfig; source: DataSource; fixtures: Fixture[] }> {
+): Promise<{ league: LeagueConfig; source: DataSource; historicalMatchesUsed?: number; fixtures: Fixture[] }> {
   return request(`/leagues/${leagueSlug}/fixtures`);
 }
 
-export function getTeams(
-  leagueSlug: string
-): Promise<{ league: LeagueConfig; source: DataSource; teams: (Team & { stats: TeamStats | null })[] }> {
+export function getTeams(leagueSlug: string): Promise<{
+  league: LeagueConfig;
+  source: DataSource;
+  historicalMatchesUsed?: number;
+  teams: (Team & { stats: TeamStats | null })[];
+}> {
   return request(`/leagues/${leagueSlug}/teams`);
 }
 
@@ -34,8 +37,22 @@ export function getPrediction(
   return request(`/leagues/${leagueSlug}/fixtures/${fixtureId}/predict`);
 }
 
-export function getAllPredictions(
-  leagueSlug: string
-): Promise<{ league: LeagueConfig; source: DataSource; predictions: { fixture: Fixture; prediction: PredictionResult }[] }> {
+export function getAllPredictions(leagueSlug: string): Promise<{
+  league: LeagueConfig;
+  source: DataSource;
+  historicalMatchesUsed?: number;
+  predictions: { fixture: Fixture; prediction: PredictionResult }[];
+}> {
   return request(`/leagues/${leagueSlug}/predictions`);
+}
+
+export interface HistoryStatus {
+  leagueSlug: string;
+  totalMatches: number;
+  seasons: { season: number; matchesCount: number; ingestedAt: string }[];
+  lastIngestedAt: string | null;
+}
+
+export function getHistoryStatus(leagueSlug: string): Promise<{ league: LeagueConfig; status: HistoryStatus }> {
+  return request(`/leagues/${leagueSlug}/history-status`);
 }
