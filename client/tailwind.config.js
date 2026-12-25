@@ -1,26 +1,24 @@
+/** Los colores apuntan a variables CSS (ver src/index.css), que cambian según el tema. */
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
-  darkMode: "class",
   theme: {
     extend: {
       colors: {
-        pitch: {
-          50: "#eefbf3",
-          100: "#d5f5e0",
-          200: "#aeeac7",
-          300: "#78d9a8",
-          400: "#43c186",
-          500: "#22a76c",
-          600: "#158657",
-          700: "#126a48",
-          800: "#12543b",
-          900: "#0f4633",
-          950: "#07271c",
-        },
+        fondo: token("fondo"),
+        panel: token("panel"),
+        linea: token("linea"),
+        tinta: token("tinta"),
+        suave: token("suave"),
+        // Colores de datos: se usan solo para local / empate / visitante.
+        local: { DEFAULT: token("local"), texto: token("local-texto") },
+        empate: { DEFAULT: token("empate") },
+        visita: { DEFAULT: token("visita"), texto: token("visita-texto") },
       },
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
+        sans: ['"Archivo Variable"', "Archivo", "system-ui", "sans-serif"],
       },
     },
   },

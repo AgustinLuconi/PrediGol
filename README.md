@@ -64,12 +64,39 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
 
 ### Frontend (`client/`)
 
-- Selector de competiciones agrupadas por tipo (ligas, copas, selecciones).
-- Listado de próximos partidos con predicción resumida (barra 1X2) y vista
-  expandible con el análisis completo (xG, marcadores probables, over/under, BTTS).
-- Tabla de equipos con estadísticas de goles y forma reciente.
-- Indicador de fuente de datos (en vivo / demo).
-- Diseño responsive, tema oscuro.
+- **Inicio**: agenda por día de las competiciones que seguís, con un partido destacado (el más definido,
+  el más parejo o el de más goles).
+- **Simulador**: enfrentá a dos equipos cualquiera de una competición y jugá el partido, sorteando
+  el marcador con las probabilidades del modelo.
+- **Mi Prode**: tus pronósticos L/E/V, comparados con el modelo. Se guardan en el navegador.
+- **Ficha de equipo**: ataque y defensa de local y visitante contra el promedio, posición en la
+  competición y próximo partido.
+- **Cómo funciona**: explicación del modelo con una matriz interactiva.
+- **Competiciones** en una barra lateral agrupada por tipo (tira deslizable en pantallas chicas).
+- **Partidos**: lista por día con las probabilidades local / empate / visita de cada cruce,
+  ordenable por fecha, por partidos más definidos o por más goles. El análisis se ve al lado
+  de la lista en escritorio y debajo del partido elegido en el celular.
+- **Análisis**: franjas 1X2 proporcionales, matriz con todos los marcadores posibles (se recalcula
+  en el cliente a partir de los goles esperados), goles en el partido y nivel de confianza.
+- **Equipos**: tabla ordenable y con buscador, con goles por partido, diferencia y últimos 5 resultados.
+- Cada pantalla tiene su URL (`#la-liga`, `#la-liga-equipos`, `#simulador-la-liga`, `#prode-la-liga`).
+- Tema claro y oscuro, diseño responsive y respeto por `prefers-reduced-motion`.
+
+#### Paleta
+
+Definida como variables CSS en `client/src/index.css` y expuesta en Tailwind. El color saturado
+se usa solo para los datos; botones, pestañas y selección usan tinta.
+
+| Token | Claro | Oscuro | Uso |
+|---|---|---|---|
+| `local` | `#2B54F5` | `#3A60FA` | Gana el local |
+| `empate` | `#6B6785` | `#6B668A` | Empate |
+| `visita` | `#D9213E` | `#DB2845` | Gana la visita |
+| `tinta` | `#1B1630` | `#F3F1FB` | Texto y controles activos |
+| `suave` | `#625D7A` | `#AAA4C5` | Texto secundario |
+| `linea` | `#DDDBE7` | `#362F54` | Divisores |
+| `panel` | `#FFFFFF` | `#1C1730` | Superficies |
+| `fondo` | `#F3F2F8` | `#120E21` | Fondo |
 
 ## Requisitos
 
@@ -182,6 +209,7 @@ partidos recientes por sobre los viejos.
 | GET | `/api/leagues/:slug/fixtures` | Próximos partidos de una competición |
 | GET | `/api/leagues/:slug/teams` | Equipos y sus estadísticas |
 | GET | `/api/leagues/:slug/fixtures/:id/predict` | Predicción de un partido puntual |
+| GET | `/api/leagues/:slug/simulate?home=ID&away=ID` | Predicción de un cruce hipotético entre dos equipos |
 | GET | `/api/leagues/:slug/predictions` | Predicciones de todos los próximos partidos |
 | GET | `/api/leagues/:slug/history-status` | Estado del historial ingerido (partidos y temporadas guardadas) |
 

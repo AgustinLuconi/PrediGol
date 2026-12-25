@@ -1,150 +1,101 @@
-import { useEffect, useState } from "react";
-import { DataSource, Fixture, LeagueConfig, PredictionResult, Team, TeamStats } from "./types";
-import { getAllPredictions, getLeagues, getTeams } from "./api/client";
-import LeagueSelector from "./components/LeagueSelector";
-import MatchCard from "./components/MatchCard";
-import TeamsTable from "./components/TeamsTable";
-import SourceBadge from "./components/SourceBadge";
-import Loader from "./components/Loader";
+import { getLeagues } from "./api/client";
 import ErrorBanner from "./components/ErrorBanner";
+import LeagueNav from "./components/LeagueNav";
+import Logo from "./components/Logo";
+import MainNav from "./components/MainNav";
+import { MatchesSkeleton } from "./components/Skeletons";
+import ThemeToggle from "./components/ThemeToggle";
+import { useFollowed } from "./hooks/storage";
+import { useAsync } from "./hooks/useAsync";
+import { Route, href, useRoute } from "./hooks/useRoute";
+import CompetitionScreen from "./screens/CompetitionScreen";
+import HomeScreen from "./screens/HomeScreen";
+import ModelScreen from "./screens/ModelScreen";
+import ProdeScreen from "./screens/ProdeScreen";
+import SimulatorScreen from "./screens/SimulatorScreen";
+import TeamScreen from "./screens/TeamScreen";
+import { LeagueConfig } from "./types";
 
-type Tab = "partidos" | "equipos";
+/** Al elegir otra competición se conserva la pantalla en la que estás. */
+function leagueHref(route: Route, league: string): string {
+  if (route.screen === "simulador" || route.screen === "prode") return href({ screen: route.screen, league });
+  if (route.screen === "equipo") return href({ screen: "competicion", league, tab: "equipos" });
+  return href({ screen: "competicion", league, tab: route.screen === "competicion" ? route.tab : "partidos" });
+}
 
 export default function App() {
-  const [leagues, setLeagues] = useState<LeagueConfig[]>([]);
-  const [selectedLeague, setSelectedLeague] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("partidos");
-
-  const [predictions, setPredictions] = useState<{ fixture: Fixture; prediction: PredictionResult }[]>([]);
-  const [teams, setTeams] = useState<(Team & { stats: TeamStats | null })[]>([]);
-  const [source, setSource] = useState<DataSource>("demo");
-  const [historicalMatchesUsed, setHistoricalMatchesUsed] = useState<number | undefined>(undefined);
-
-  const [loadingLeagues, setLoadingLeagues] = useState(true);
-  const [loadingContent, setLoadingContent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLoadingLeagues(true);
-    getLeagues()
-      .then(({ leagues }) => {
-        setLeagues(leagues);
-        setSelectedLeague(leagues[0]?.slug ?? null);
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoadingLeagues(false));
-  }, []);
-
-  useEffect(() => {
-    if (!selectedLeague) return;
-    let cancelled = false;
-    setLoadingContent(true);
-    setError(null);
-
-    const load = async () => {
-      try {
-        if (tab === "partidos") {
-          const { predictions, source, historicalMatchesUsed } = await getAllPredictions(selectedLeague);
-          if (cancelled) return;
-          setPredictions(predictions);
-          setSource(source);
-          setHistoricalMatchesUsed(historicalMatchesUsed);
-        } else {
-          const { teams, source, historicalMatchesUsed } = await getTeams(selectedLeague);
-          if (cancelled) return;
-          setTeams(teams);
-          setSource(source);
-          setHistoricalMatchesUsed(historicalMatchesUsed);
-        }
-      } catch (err) {
-        if (!cancelled) setError((err as Error).message);
-      } finally {
-        if (!cancelled) setLoadingContent(false);
-      }
-    };
-    load();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedLeague, tab]);
-
-  const currentLeague = leagues.find((l) => l.slug === selectedLeague);
+  const route = useRoute();
+  const followed = useFollowed();
+  const catalog = useAsync("leagues", getLeagues);
+  const leagues = catalog.data?.leagues ?? [];
+  const wanted = "league" in route ? route.league : undefined;
+  const league =
+    leagues.find((l) => l.slug === wanted) ?? leagues.find((l) => l.slug === followed[0]) ?? leagues[0];
+  const withLeagues = route.screen !== "inicio" && route.screen !== "modelo";
 
   return (
-    <div className="min-h-screen bg-slate-950">
-      <header className="border-b border-slate-900 bg-slate-950/80 backdrop-blur">
-        <div className="mx-auto max-w-6xl px-4 py-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-2xl">⚽</span>
-              <div>
-                <h1 className="text-lg font-bold text-slate-50">PrediGol</h1>
-                <p className="text-xs text-slate-500">Predicciones estadísticas de partidos de fútbol</p>
-              </div>
-            </div>
-            <SourceBadge source={source} historicalMatchesUsed={historicalMatchesUsed} />
+    <div className="min-h-screen">
+      <header className="fija-arriba sticky top-0 z-20 border-b border-linea bg-fondo">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-6 pl-4 pr-2 sm:px-6">
+          <h1>
+            <a href={href({ screen: "inicio" })} className="ancha flex items-center gap-2.5 text-lg">
+              <Logo />
+              PrediGol
+            </a>
+          </h1>
+          {league && <MainNav route={route} league={league.slug} />}
+          <div className="flex items-center">
+            <a
+              href={href({ screen: "modelo" })}
+              aria-current={route.screen === "modelo" ? "page" : undefined}
+              className={`flex h-11 items-center px-2 text-[15px] font-medium transition-colors hover:text-tinta ${
+                route.screen === "modelo" ? "text-tinta" : "text-suave"
+              }`}
+            >
+              Cómo funciona
+            </a>
+            <ThemeToggle />
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        {loadingLeagues ? (
-          <Loader label="Cargando competiciones..." />
-        ) : (
-          <>
-            <LeagueSelector leagues={leagues} selected={selectedLeague} onSelect={setSelectedLeague} />
-
-            {currentLeague && (
-              <div className="mt-6">
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="flex items-center gap-2 text-xl font-bold text-slate-100">
-                    <span>{currentLeague.flag}</span>
-                    {currentLeague.name}
-                    <span className="text-sm font-normal text-slate-500">· {currentLeague.country}</span>
-                  </h2>
-                  <div className="flex gap-1 rounded-full bg-slate-900 p-1">
-                    {(["partidos", "equipos"] as Tab[]).map((t) => (
-                      <button
-                        key={t}
-                        onClick={() => setTab(t)}
-                        className={`rounded-full px-3 py-1.5 text-sm font-medium capitalize transition-colors ${
-                          tab === t ? "bg-pitch-500 text-white" : "text-slate-400 hover:text-slate-200"
-                        }`}
-                      >
-                        {t === "partidos" ? "Próximos partidos" : "Tabla de equipos"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {error && <ErrorBanner message={error} onRetry={() => setSelectedLeague(selectedLeague)} />}
-
-                {!error && loadingContent && <Loader label="Calculando predicciones..." />}
-
-                {!error && !loadingContent && tab === "partidos" && (
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {predictions.length === 0 ? (
-                      <p className="text-slate-500">No hay partidos próximos disponibles para esta competición.</p>
-                    ) : (
-                      predictions.map(({ fixture, prediction }) => (
-                        <MatchCard key={fixture.id} fixture={fixture} prediction={prediction} />
-                      ))
-                    )}
-                  </div>
-                )}
-
-                {!error && !loadingContent && tab === "equipos" && <TeamsTable teams={teams} />}
-              </div>
-            )}
-          </>
+      <div
+        className={`mx-auto max-w-[1440px] ${
+          withLeagues ? "xl:grid xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start xl:gap-10 xl:px-6 xl:pt-6" : ""
+        }`}
+      >
+        {withLeagues && league && (
+          <LeagueNav leagues={leagues} selected={league.slug} hrefFor={(slug) => leagueHref(route, slug)} />
         )}
-      </main>
+        <main className={`px-4 pb-28 pt-4 sm:px-6 md:pb-16 ${withLeagues ? "xl:col-start-2 xl:p-0 xl:pb-16" : "sm:pt-8"}`}>
+          {route.screen === "modelo" && <ModelScreen />}
+          {route.screen !== "modelo" && catalog.error && <ErrorBanner message={catalog.error} onRetry={catalog.retry} />}
+          {route.screen !== "modelo" && !league && !catalog.error && <MatchesSkeleton />}
+          {league && <Screen route={route} league={league} leagues={leagues} />}
 
-      <footer className="mx-auto max-w-6xl px-4 py-8 text-center text-xs text-slate-600">
-        Las predicciones se calculan con un modelo estadístico de Poisson basado en el rendimiento
-        histórico de cada equipo. Son estimaciones probabilísticas, no garantías de resultado.
-      </footer>
+          <footer className="mt-14 max-w-prose text-sm text-suave">
+            Las probabilidades son estimaciones, no una garantía de resultado ni una recomendación para apostar.
+          </footer>
+        </main>
+      </div>
+      {league && <MainNav bottom route={route} league={league.slug} />}
     </div>
   );
+}
+
+function Screen({ route, league, leagues }: { route: Route; league: LeagueConfig; leagues: LeagueConfig[] }) {
+  switch (route.screen) {
+    case "inicio":
+      return <HomeScreen leagues={leagues} />;
+    case "competicion":
+      return <CompetitionScreen league={league} tab={route.tab} match={route.match} />;
+    case "simulador":
+      return <SimulatorScreen league={league} home={route.home} away={route.away} />;
+    case "prode":
+      return <ProdeScreen key={league.slug} league={league} />;
+    case "equipo":
+      return <TeamScreen league={league} teamId={route.team} />;
+    case "modelo":
+      return null;
+  }
 }

@@ -2,21 +2,127 @@
 @tailwind components;
 @tailwind utilities;
 
-html {
+/*
+ * Paleta de PrediGol
+ * El color saturado está reservado para los datos:
+ *   azul = local, gris violáceo = empate, rojo = visitante.
+ * Todo lo demás (botones, pestañas, selección) usa tinta sobre fondo.
+ */
+:root {
+  color-scheme: light;
+  --fondo: 243 242 248;
+  --panel: 255 255 255;
+  --linea: 221 219 231;
+  --tinta: 27 22 48;
+  --suave: 98 93 122;
+  --local: 43 84 245;
+  --local-texto: 33 68 214;
+  --empate: 107 103 133;
+  --visita: 217 33 62;
+  --visita-texto: 196 24 52;
+}
+
+:root[data-theme="dark"] {
   color-scheme: dark;
+  --fondo: 18 14 33;
+  --panel: 28 23 48;
+  --linea: 54 47 84;
+  --tinta: 243 241 251;
+  --suave: 170 164 197;
+  --local: 58 96 250;
+  --local-texto: 147 170 255;
+  --empate: 107 102 138;
+  --visita: 219 40 69;
+  --visita-texto: 255 138 152;
 }
 
-body {
-  @apply bg-slate-950 text-slate-100 antialiased;
+@layer base {
+  body {
+    @apply bg-fondo font-sans text-tinta antialiased;
+    font-size: 16px;
+    transition: background-color 0.3s;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--tinta));
+    outline-offset: 2px;
+  }
 }
 
-::-webkit-scrollbar {
-  height: 8px;
-  width: 8px;
+@layer components {
+  /* Archivo tiene eje de ancho: extendida para titulares y cifras grandes. */
+  .ancha {
+    font-stretch: 118%;
+    font-weight: 750;
+    letter-spacing: -0.015em;
+  }
+  .cifras {
+    font-variant-numeric: tabular-nums;
+  }
+  .sin-barra {
+    scrollbar-width: none;
+  }
+  .sin-barra::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Campo 1X2: tres franjas cuyo ancho es la probabilidad. */
+  .franja {
+    flex: var(--p) 1 0;
+    min-width: 5.9rem;
+    transition: flex-grow 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s;
+  }
+
+  @screen sm {
+    .franja {
+      min-width: 7.25rem;
+    }
+  }
+
+  /* Matriz: la intensidad (--i) es la probabilidad relativa del marcador. */
+  .celda {
+    background: color-mix(in srgb, rgb(var(--c)) calc(var(--i) * 1%), rgb(var(--fondo)));
+    transition: background-color 0.45s ease-out var(--d, 0ms), color 0.3s var(--d, 0ms), opacity 0.2s;
+  }
+
+  .barra {
+    transform-origin: left;
+    transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .esqueleto {
+    @apply rounded bg-linea;
+    animation: latido 1.3s ease-in-out infinite alternate;
+  }
+  .desplegar {
+    animation: desplegar 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
 }
-::-webkit-scrollbar-thumb {
-  @apply bg-slate-700 rounded-full;
+
+@keyframes latido {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
 }
-::-webkit-scrollbar-track {
-  @apply bg-transparent;
+@keyframes desplegar {
+  from { opacity: 0; clip-path: inset(0 0 100% 0); }
+  to { opacity: 1; clip-path: inset(0 0 0 0); }
+}
+
+/* Al cambiar de pantalla se funde solo el contenido; la navegación queda quieta. */
+.fija-arriba { view-transition-name: cabecera; }
+.fija-abajo { view-transition-name: navegacion; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.2s; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.gol {
+  animation: gol 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes gol {
+  from { scale: 0.3; }
+  to { scale: 1; }
 }

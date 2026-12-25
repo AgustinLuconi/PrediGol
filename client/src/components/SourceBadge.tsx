@@ -5,28 +5,24 @@ interface Props {
   historicalMatchesUsed?: number;
 }
 
-export default function SourceBadge({ source, historicalMatchesUsed }: Props) {
+function describe({ source, historicalMatchesUsed }: Props): string {
   if (source === "historical") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-xs font-medium text-violet-300">
-        <span className="h-1.5 w-1.5 rounded-full bg-violet-400" />
-        Historial multi-temporada
-        {typeof historicalMatchesUsed === "number" && ` (${historicalMatchesUsed} partidos)`}
-      </span>
-    );
+    return typeof historicalMatchesUsed === "number"
+      ? `Calculado con ${historicalMatchesUsed.toLocaleString("es-AR")} partidos de varias temporadas`
+      : "Calculado con partidos de varias temporadas";
   }
-  if (source === "live") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-pitch-500/15 px-2.5 py-1 text-xs font-medium text-pitch-300">
-        <span className="h-1.5 w-1.5 rounded-full bg-pitch-400" />
-        Datos en vivo
-      </span>
-    );
-  }
+  if (source === "live") return "Calculado con la tabla actual de la temporada";
+  return "Modo demo: equipos reales, estadísticas y cruces de ejemplo";
+}
+
+export default function SourceBadge(props: Props) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300">
-      <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-      Modo demo (datos de ejemplo)
+    <span className="inline-flex items-center gap-2 text-sm text-suave">
+      <span
+        className={`h-2 w-2 shrink-0 rounded-full ${props.source === "demo" ? "ring-2 ring-inset ring-suave" : "bg-tinta"}`}
+        aria-hidden
+      />
+      {describe(props)}
     </span>
   );
 }

@@ -1,9 +1,11 @@
-import { DataSource, Fixture, LeagueConfig, PredictionResult, Team, TeamStats } from "../types";
+import { DataSource, Fixture, LeagueConfig, MatchPrediction, PredictionResult, Team, TeamStats } from "../types";
 
 const BASE_URL = "/api";
 
 async function request<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`);
+  const res = await fetch(`${BASE_URL}${path}`).catch(() => {
+    throw new Error("No hubo respuesta del servidor");
+  });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || `Error ${res.status} al consultar ${path}`);
@@ -35,6 +37,10 @@ export function getPrediction(
   fixtureId: number
 ): Promise<{ fixture: Fixture; prediction: PredictionResult }> {
   return request(`/leagues/${leagueSlug}/fixtures/${fixtureId}/predict`);
+}
+
+export function simulateMatch(leagueSlug: string, home: number, away: number): Promise<MatchPrediction> {
+  return request(`/leagues/${leagueSlug}/simulate?home=${home}&away=${away}`);
 }
 
 export function getAllPredictions(leagueSlug: string): Promise<{

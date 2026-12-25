@@ -75,3 +75,10 @@ export interface PredictionResult {
 }
 
 export type DataSource = "live" | "demo" | "historical";
+
+export interface MatchPrediction {
+  fixture: Fixture;
+  prediction: PredictionResult;
+}
+
+export type TeamWithStats = Team & { stats: TeamStats | null };

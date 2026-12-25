@@ -125,3 +125,31 @@ apiRouter.get("/leagues/:slug/predictions", async (req, res, next) => {
     next(err);
   }
 });
+
+/** Predice un cruce hipotético entre dos equipos de la misma competición. */
+apiRouter.get("/leagues/:slug/simulate", async (req, res, next) => {
+  try {
+    const league = getLeagueBySlug(req.params.slug);
+    if (!league) return res.status(404).json({ error: `Liga "${req.params.slug}" no encontrada` });
+
+    const homeId = Number(req.query.home);
+    const awayId = Number(req.query.away);
+    if (!Number.isInteger(homeId) || !Number.isInteger(awayId) || homeId === awayId) {
+      return res.status(400).json({ error: "Elegí dos equipos distintos" });
+    }
+
+    const dataset = await getLeagueDataset(league.slug);
+    const homeTeam = dataset.teams.find((t) => t.id === homeId);
+    const awayTeam = dataset.teams.find((t) => t.id === awayId);
+    if (!homeTeam || !awayTeam) {
+      return res.status(404).json({ error: "Alguno de los equipos no está en esta competición" });
+    }
+
+    const fixture = { id: 0, leagueSlug: league.slug, date: "", homeTeam, awayTeam };
+    const homeStats = safeTeamStats(homeId, homeTeam.name, league.slug, dataset.statsByTeamId);
+    const awayStats = safeTeamStats(awayId, awayTeam.name, league.slug, dataset.statsByTeamId);
+    res.json({ fixture, prediction: predictMatch(fixture, homeStats, awayStats, dataset.averages, dataset.source) });
+  } catch (err) {
+    next(err);
+  }
+});
