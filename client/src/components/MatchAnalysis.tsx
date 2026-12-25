@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MatchPrediction, Team } from "../types";
-import { formEffect, formatDay, formatDecimal, formatPercent, formatTime } from "../utils/format";
+import { formEffect, formatDay, formatDecimal, formatPercent, kickoffTime } from "../utils/format";
 import { useAnimatedNumber } from "../hooks/useAnimatedNumber";
 import { Outcome } from "../utils/scoreMatrix";
 import { href } from "../hooks/useRoute";
@@ -26,7 +26,7 @@ export default function MatchAnalysis({ match, simulated }: { match: MatchPredic
         <p className="text-sm text-suave">
           {simulated
             ? "Partido simulado"
-            : `${formatDay(fixture.date)}, ${formatTime(fixture.date)} h${context && `. ${context}`}`}
+            : `${formatDay(fixture.date)}, ${kickoffTime(fixture)}${context && `. ${context}`}`}
         </p>
         <div className="mt-3 grid grid-cols-2 gap-4">
           <TeamName team={fixture.homeTeam} />

@@ -1,7 +1,10 @@
 import { getLeagueBySlug } from "../config/leagues";
-import { DataSource, Fixture, LeagueAverages, Team, TeamStats } from "../types";
+import { DataSource, Fixture, LeagueAverages, MatchEvaluation, PlayedMatch, Team, TeamStats } from "../types";
 import { fetchLeagueStandingsStats, fetchUpcomingFixtures, isLiveModeAvailable } from "./apiFootballClient";
-import { computeHistoricalDataset, hasSufficientHistoricalData } from "./historicalDataProvider";
+import { fetchFootballData } from "./footballDataClient";
+import { computeHistoricalDataset, datasetFromMatches, hasSufficientHistoricalData } from "./historicalDataProvider";
+import { evaluateModel } from "./modelEvaluation";
+import { SeasonData, fetchOpenFootball } from "./openFootballClient";
 import { getOrFetch } from "./cache";
 import {
   getMockFixtures,
@@ -19,6 +22,10 @@ export interface LeagueDataset {
   averages: LeagueAverages;
   source: DataSource;
   historicalMatchesUsed?: number;
+  /** Partidos ya jugados, del más viejo al más reciente. */
+  played?: PlayedMatch[];
+  /** Fecha del último resultado cargado. */
+  resultsUntil?: string;
 }
 
 let liveModeWarned = false;
@@ -81,6 +88,54 @@ async function tryLiveDataset(leagueSlug: string): Promise<LeagueDataset | null>
   }
 }
 
+/** Próximos partidos que se muestran por competición. */
+const MAX_FIXTURES = 20;
+
+function datasetFromSeason(leagueSlug: string, source: DataSource, season: SeasonData): LeagueDataset {
+  const { statsByTeamId, averages, matchesUsed } = datasetFromMatches(leagueSlug, season.played);
+  return {
+    teams: season.teams,
+    fixtures: season.fixtures.slice(0, MAX_FIXTURES),
+    statsByTeamId,
+    averages,
+    source,
+    historicalMatchesUsed: matchesUsed,
+    played: season.played,
+    resultsUntil: season.played[season.played.length - 1]?.date,
+  };
+}
+
+/** Un proveedor caído no debe romper la app: se avisa y se prueba con el siguiente. */
+function trySeason(
+  leagueSlug: string,
+  source: DataSource,
+  load: (slug: string) => Promise<SeasonData | null>
+): Promise<LeagueDataset | null> {
+  return getOrFetch(`${source}:${leagueSlug}`, CACHE_TTL_MS, async () => {
+    try {
+      const season = await load(leagueSlug);
+      return season && season.played.length > 0 ? datasetFromSeason(leagueSlug, source, season) : null;
+    } catch (err) {
+      console.warn(`[dataProvider] ${source} no respondió para "${leagueSlug}": ${(err as Error).message}`);
+      return null;
+    }
+  });
+}
+
+const evaluationCache = new WeakMap<LeagueDataset, MatchEvaluation[]>();
+
+/** Lo que el modelo habría dicho antes de cada partido ya jugado. */
+export function getEvaluations(leagueSlug: string, dataset: LeagueDataset): MatchEvaluation[] {
+  let evaluations = evaluationCache.get(dataset);
+  if (!evaluations) {
+    // En una copa los equipos juegan poco: se pide menos historia previa.
+    const minPrevious = getLeagueBySlug(leagueSlug)?.tier === "liga" ? 5 : 3;
+    evaluations = evaluateModel(leagueSlug, dataset.played ?? [], dataset.source, minPrevious);
+    evaluationCache.set(dataset, evaluations);
+  }
+  return evaluations;
+}
+
 function demoDataset(leagueSlug: string): LeagueDataset {
   return {
     teams: getMockTeams(leagueSlug),
@@ -100,7 +155,11 @@ export async function getLeagueDataset(leagueSlug: string): Promise<LeagueDatase
   if (live && live.fixtures.length > 0 && live.statsByTeamId.size > 0) {
     return live;
   }
-  return demoDataset(leagueSlug);
+  return (
+    (await trySeason(leagueSlug, "football-data", fetchFootballData)) ??
+    (await trySeason(leagueSlug, "openfootball", fetchOpenFootball)) ??
+    demoDataset(leagueSlug)
+  );
 }
 
 export async function getFixtureWithTeams(

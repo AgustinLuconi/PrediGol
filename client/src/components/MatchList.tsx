@@ -104,7 +104,7 @@ export function MatchRow({ match: { fixture, prediction }, open, showDay, onSele
     >
       <span className="cifras w-12 sm:w-[3.4rem] shrink-0 pl-2 text-sm leading-6 text-suave">
         {showDay && <span className="block">{formatShortDay(fixture.date)}</span>}
-        {formatTime(fixture.date)}
+        {fixture.timeTbd ? <abbr title="Hora a confirmar" className="no-underline">--:--</abbr> : formatTime(fixture.date)}
       </span>
       <span className="min-w-0 flex-1 leading-6">
         <span className={`block truncate ${homeWin === best ? "font-bold" : ""}`}>{fixture.homeTeam.name}</span>

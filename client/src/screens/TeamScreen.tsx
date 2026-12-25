@@ -113,7 +113,7 @@ export default function TeamScreen({ league, teamId }: { league: LeagueConfig; t
           </div>
         ))}
       </section>
-      <p className="mt-8"><SourceBadge source={teams.data.source} historicalMatchesUsed={teams.data.historicalMatchesUsed} /></p>
+      <p className="mt-8"><SourceBadge source={teams.data.source} historicalMatchesUsed={teams.data.historicalMatchesUsed} resultsUntil={teams.data.resultsUntil} /></p>
     </>
   );
 }

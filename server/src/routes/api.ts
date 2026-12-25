@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { LEAGUES, getLeagueBySlug } from "../config/leagues";
-import { getFixtureWithTeams, getLeagueDataset } from "../services/dataProvider";
+import { getEvaluations, getFixtureWithTeams, getLeagueDataset } from "../services/dataProvider";
+import { summarize } from "../services/modelEvaluation";
 import { predictMatch } from "../services/predictionEngine";
+import { isFootballDataAvailable } from "../services/footballDataClient";
 import { isLiveModeAvailable } from "../services/apiFootballClient";
 import { getHistoryStatus } from "../services/historicalDataProvider";
 import { TeamStats } from "../types";
@@ -9,7 +11,7 @@ import { TeamStats } from "../types";
 export const apiRouter = Router();
 
 apiRouter.get("/health", (_req, res) => {
-  res.json({ status: "ok", liveMode: isLiveModeAvailable() });
+  res.json({ status: "ok", liveMode: isLiveModeAvailable(), footballData: isFootballDataAvailable() });
 });
 
 apiRouter.get("/leagues", (_req, res) => {
@@ -34,7 +36,8 @@ apiRouter.get("/leagues/:slug/teams", async (req, res, next) => {
       ...team,
       stats: dataset.statsByTeamId.get(team.id) ?? null,
     }));
-    res.json({ league, source: dataset.source, historicalMatchesUsed: dataset.historicalMatchesUsed, teams });
+    res.json({ league, source: dataset.source, historicalMatchesUsed: dataset.historicalMatchesUsed,
+      resultsUntil: dataset.resultsUntil, teams });
   } catch (err) {
     next(err);
   }
@@ -50,6 +53,7 @@ apiRouter.get("/leagues/:slug/fixtures", async (req, res, next) => {
       league,
       source: dataset.source,
       historicalMatchesUsed: dataset.historicalMatchesUsed,
+      resultsUntil: dataset.resultsUntil,
       fixtures: dataset.fixtures,
     });
   } catch (err) {
@@ -119,6 +123,7 @@ apiRouter.get("/leagues/:slug/predictions", async (req, res, next) => {
       league,
       source: dataset.source,
       historicalMatchesUsed: dataset.historicalMatchesUsed,
+      resultsUntil: dataset.resultsUntil,
       predictions,
     });
   } catch (err) {
@@ -149,6 +154,34 @@ apiRouter.get("/leagues/:slug/simulate", async (req, res, next) => {
     const homeStats = safeTeamStats(homeId, homeTeam.name, league.slug, dataset.statsByTeamId);
     const awayStats = safeTeamStats(awayId, awayTeam.name, league.slug, dataset.statsByTeamId);
     res.json({ fixture, prediction: predictMatch(fixture, homeStats, awayStats, dataset.averages, dataset.source) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const RECENT_RESULTS = 60;
+
+/**
+ * Partidos jugados junto con lo que el modelo decía antes de cada uno. Trae los
+ * más recientes, o solo los pedidos con `?ids=1,2` (los usa Mi Prode).
+ */
+apiRouter.get("/leagues/:slug/results", async (req, res, next) => {
+  try {
+    const league = getLeagueBySlug(req.params.slug);
+    if (!league) return res.status(404).json({ error: `Liga "${req.params.slug}" no encontrada` });
+
+    const dataset = await getLeagueDataset(league.slug);
+    const evaluations = getEvaluations(league.slug, dataset);
+    const ids = typeof req.query.ids === "string" ? new Set(req.query.ids.split(",").map(Number)) : null;
+    res.json({
+      league,
+      source: dataset.source,
+      resultsUntil: dataset.resultsUntil,
+      accuracy: summarize(evaluations),
+      results: ids
+        ? evaluations.filter((e) => ids.has(e.match.id))
+        : evaluations.slice(-RECENT_RESULTS).reverse(),
+    });
   } catch (err) {
     next(err);
   }

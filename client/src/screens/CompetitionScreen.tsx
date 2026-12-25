@@ -1,17 +1,19 @@
-import { getAllPredictions, getTeams } from "../api/client";
+import { getAllPredictions, getResults, getTeams } from "../api/client";
 import ErrorBanner from "../components/ErrorBanner";
 import Flag from "../components/Flag";
 import MatchesView from "../components/MatchesView";
 import Segmented from "../components/Segmented";
 import { MatchesSkeleton, TeamsSkeleton } from "../components/Skeletons";
+import ResultsView from "../components/ResultsView";
 import SourceBadge from "../components/SourceBadge";
 import TeamsTable from "../components/TeamsTable";
 import { useAsync } from "../hooks/useAsync";
 import { Tab, navigate } from "../hooks/useRoute";
-import { LeagueConfig } from "../types";
+import { DataSource, LeagueConfig } from "../types";
 
 const TABS: { value: Tab; label: string }[] = [
   { value: "partidos", label: "Partidos" },
+  { value: "resultados", label: "Resultados" },
   { value: "equipos", label: "Equipos" },
 ];
 
@@ -19,7 +21,9 @@ export default function CompetitionScreen({ league, tab, match }: { league: Leag
   const { slug } = league;
   const matches = useAsync(tab === "partidos" ? `predictions:${slug}` : null, () => getAllPredictions(slug));
   const teams = useAsync(tab === "equipos" ? `teams:${slug}` : null, () => getTeams(slug));
-  const active = tab === "partidos" ? matches : teams;
+  const results = useAsync(tab === "resultados" ? `results:${slug}` : null, () => getResults(slug));
+  const active = tab === "partidos" ? matches : tab === "resultados" ? results : teams;
+  const data = active.data as { source: DataSource; historicalMatchesUsed?: number; resultsUntil?: string } | null;
 
   return (
     <>
@@ -30,8 +34,12 @@ export default function CompetitionScreen({ league, tab, match }: { league: Leag
             {league.name}
           </h2>
           <div className="mt-2 min-h-6">
-            {active.data && (
-              <SourceBadge source={active.data.source} historicalMatchesUsed={active.data.historicalMatchesUsed} />
+            {data && (
+              <SourceBadge
+                source={data.source}
+                historicalMatchesUsed={data.historicalMatchesUsed}
+                resultsUntil={data.resultsUntil}
+              />
             )}
           </div>
         </div>
@@ -48,6 +56,7 @@ export default function CompetitionScreen({ league, tab, match }: { league: Leag
       {tab === "partidos" && matches.data && (
         <MatchesView key={`${slug}-${match}`} matches={matches.data.predictions} initial={match} />
       )}
+      {tab === "resultados" && results.data && <ResultsView key={slug} data={results.data} />}
       {tab === "equipos" && teams.data && <TeamsTable key={slug} teams={teams.data.teams} league={slug} />}
     </>
   );

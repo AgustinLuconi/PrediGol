@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { prefersReducedMotion } from "./useMediaQuery";
 
-export type Tab = "partidos" | "equipos";
+export type Tab = "partidos" | "resultados" | "equipos";
 
 export type Route =
   | { screen: "inicio" }
@@ -26,7 +26,7 @@ export function href(route: Route): string {
       return `#equipo-${route.league}-${route.team}`;
     case "competicion":
       if (route.match !== undefined) return `#partido-${route.league}-${route.match}`;
-      return route.tab === "equipos" ? `#${route.league}-equipos` : `#${route.league}`;
+      return route.tab === "partidos" ? `#${route.league}` : `#${route.league}-${route.tab}`;
   }
 }
 
@@ -41,8 +41,8 @@ function parse(hash: string): Route {
   if (m) return { screen: "equipo", league: m[1], team: Number(m[2]) };
   m = hash.match(/^partido-(.+)-(\d+)$/);
   if (m) return { screen: "competicion", league: m[1], tab: "partidos", match: Number(m[2]) };
-  m = hash.match(/^(.+)-equipos$/);
-  if (m) return { screen: "competicion", league: m[1], tab: "equipos" };
+  m = hash.match(/^(.+)-(equipos|resultados)$/);
+  if (m) return { screen: "competicion", league: m[1], tab: m[2] as Tab };
   return { screen: "competicion", league: hash, tab: "partidos" };
 }
 

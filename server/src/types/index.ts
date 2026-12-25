@@ -7,7 +7,9 @@ export type LeagueTier = "liga" | "copa" | "seleccion";
  * precisas que la foto de la tabla de posiciones actual ("live") o los
  * datos de ejemplo ("demo").
  */
-export type DataSource = "live" | "demo" | "historical";
+export type DataSource = "live" | "demo" | "historical" | "football-data" | "openfootball";
+
+export type Outcome = "local" | "empate" | "visita";
 
 export interface LeagueConfig {
   slug: string;
@@ -55,6 +57,39 @@ export interface Fixture {
   awayTeam: Team;
   venue?: string;
   round?: string;
+  /** Hay fecha pero todavía no hora confirmada. */
+  timeTbd?: boolean;
+}
+
+export interface PlayedMatch {
+  id: number;
+  date: string;
+  round?: string;
+  homeTeam: Team;
+  awayTeam: Team;
+  /** Goles a los 90 minutos, que es lo que estima el modelo. */
+  homeGoals: number;
+  awayGoals: number;
+  /** Cómo terminó si hubo alargue o penales. */
+  extra?: string;
+}
+
+/** Un partido jugado y lo que el modelo decía antes de que empezara. */
+export interface MatchEvaluation {
+  match: PlayedMatch;
+  probabilities?: { homeWin: number; draw: number; awayWin: number };
+  pick?: Outcome;
+  hit?: boolean;
+}
+
+export interface ModelAccuracy {
+  total: number;
+  hits: number;
+  /** Aciertos que habría tenido elegir siempre al local. */
+  homeWins: number;
+  from: string;
+  to: string;
+  bins: { label: string; total: number; hits: number; expected: number }[];
 }
 
 export interface ScoreProbability {

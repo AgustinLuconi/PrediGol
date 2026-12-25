@@ -1,8 +1,9 @@
-import "dotenv/config";
+import "./env";
 import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";
 import { apiRouter } from "./routes/api";
 import { isLiveModeAvailable } from "./services/apiFootballClient";
+import { isFootballDataAvailable } from "./services/footballDataClient";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 4000;
@@ -32,5 +33,11 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 
 app.listen(PORT, () => {
   console.log(`API de predicción de partidos escuchando en http://localhost:${PORT}`);
-  console.log(`Modo de datos: ${isLiveModeAvailable() ? "LIVE (API-FOOTBALL)" : "DEMO (datos de ejemplo incluidos)"}`);
+  const sources = [
+    isLiveModeAvailable() && "API-FOOTBALL",
+    isFootballDataAvailable() && "football-data.org",
+    "openfootball",
+    "datos de ejemplo",
+  ].filter(Boolean);
+  console.log(`Fuentes de datos, en orden: ${sources.join(" > ")}`);
 });

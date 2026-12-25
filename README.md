@@ -38,7 +38,7 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
   - Líneas de over/under de goles (1.5, 2.5, 3.5)
   - Probabilidad de que ambos equipos anoten (BTTS)
   - Un nivel de confianza según la cantidad de partidos analizados
-- **Tres fuentes de datos** (`src/services/dataProvider.ts`), en orden de preferencia:
+- **Varias fuentes de datos** (`src/services/dataProvider.ts`), en orden de preferencia:
   1. **Historial local (`historical`)**: si poblaste la base de datos con
      `npm run ingest` (ver más abajo), las estadísticas de cada equipo se
      calculan a partir de varias temporadas de partidos reales guardados en
@@ -47,7 +47,11 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
   2. **En vivo (`live`)**: si configurás `API_FOOTBALL_KEY` pero todavía no
      corriste la ingesta, se usa la tabla de posiciones actual de
      [API-FOOTBALL](https://www.api-football.com/) como estadística.
-  3. **Demo (`demo`)**: sin API key, datos de ejemplo generados de forma
+  3. **football-data.org (`football-data`)**: con `FOOTBALL_DATA_KEY`, partidos,
+     resultados y escudos de la temporada en un solo pedido por competición.
+  4. **openfootball (`openfootball`)**: sin clave, calendario y resultados
+     reales de dominio público. Combina hasta tres temporadas.
+  5. **Demo (`demo`)**: datos de ejemplo generados de forma
      determinística (`src/data/mock`) con equipos reales de cada
      competición, para que la app funcione "out of the box".
 
@@ -60,6 +64,10 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
   competición. El cálculo de estadísticas pondera cada partido según su
   antigüedad (vida media de ~260 días), para que el rendimiento reciente
   pese más que el de hace dos o tres temporadas.
+- **Evaluación del modelo** (`src/services/modelEvaluation.ts`): predice cada partido jugado solo con lo
+  que se sabía antes y mide cuánto acierta.
+- **Corrección por poca muestra**: la fuerza de cada equipo se acerca al promedio de la competición
+  cuando tiene pocos partidos, para no dar predicciones demasiado seguras.
 - Cache en memoria con TTL configurable para no exceder límites de la API externa.
 
 ### Frontend (`client/`)
@@ -68,7 +76,9 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
   el más parejo o el de más goles).
 - **Simulador**: enfrentá a dos equipos cualquiera de una competición y jugá el partido, sorteando
   el marcador con las probabilidades del modelo.
-- **Mi Prode**: tus pronósticos L/E/V, comparados con el modelo. Se guardan en el navegador.
+- **Mi Prode**: tus pronósticos L/E/V, comparados con el modelo, y un punto por cada acierto cuando se juega
+  el partido. Se guardan en el navegador.
+- **Resultados**: partidos jugados, con lo que decía el modelo antes de cada uno y cuánto acierta.
 - **Ficha de equipo**: ataque y defensa de local y visitante contra el promedio, posición en la
   competición y próximo partido.
 - **Cómo funciona**: explicación del modelo con una matriz interactiva.
@@ -110,22 +120,31 @@ npm install
 
 Instala las dependencias de ambos workspaces (`server` y `client`).
 
-## Configuración (opcional — modo en vivo)
+## Fuentes de datos
 
-Copiá `.env.example` a `.env` en la raíz del proyecto y completá tu API key
-de [API-FOOTBALL](https://www.api-football.com/) (tienen plan gratuito):
+La app prueba las fuentes en este orden y usa la primera que tenga datos de la competición:
+
+| Fuente | Clave | Qué aporta | Límites |
+|---|---|---|---|
+| [API-FOOTBALL](https://www.api-football.com/) | `API_FOOTBALL_KEY` | Todas las competiciones | Gratis: 100 pedidos por día; puede no incluir la temporada actual |
+| [football-data.org](https://www.football-data.org/) | `FOOTBALL_DATA_KEY` (gratis) | Partidos, resultados al día y escudos | 10 pedidos por minuto; sin Argentina ni Libertadores |
+| [openfootball](https://github.com/openfootball) | No necesita | Calendario y resultados reales, dominio público | Lo cargan voluntarios: los resultados pueden atrasarse semanas |
+| Datos de ejemplo | No necesita | Equipos reales con estadísticas inventadas | Solo si no hay nada mejor |
+
+| Competición | openfootball | football-data.org |
+|---|---|---|
+| Premier League, La Liga, Serie A, Bundesliga, Ligue 1 | Sí | Sí |
+| Brasileirão, Mundial | Sí | Sí |
+| Champions League | No | Sí |
+| Liga Profesional Argentina, Libertadores | No | No |
+
+Para usar claves, copiá `.env.example` a `.env` en la raíz del proyecto y completá las que tengas:
 
 ```bash
 cp .env.example .env
 ```
 
-```
-API_FOOTBALL_KEY=tu_api_key_aqui
-API_FOOTBALL_SEASON=2024
-```
-
-Sin `API_FOOTBALL_KEY`, la aplicación funciona igualmente en **modo demo**
-con datos de ejemplo realistas para las 10 competiciones.
+La app siempre indica de dónde salen los datos y hasta qué fecha hay resultados.
 
 ## Poblar el historial de partidos (predicciones más precisas)
 
@@ -196,7 +215,7 @@ npm test
 ```
 
 Corre las pruebas del motor de predicción y de la capa de historial
-(`server/src/tests`), que validan que las probabilidades sumen 1, que la
+(`server/src/tests`) y de las fuentes de datos abiertas, que validan que las probabilidades sumen 1, que la
 ventaja de localía se refleje correctamente, que un equipo más fuerte sea
 favorito, y que el decaimiento por antigüedad pondere correctamente los
 partidos recientes por sobre los viejos.
@@ -210,6 +229,7 @@ partidos recientes por sobre los viejos.
 | GET | `/api/leagues/:slug/teams` | Equipos y sus estadísticas |
 | GET | `/api/leagues/:slug/fixtures/:id/predict` | Predicción de un partido puntual |
 | GET | `/api/leagues/:slug/simulate?home=ID&away=ID` | Predicción de un cruce hipotético entre dos equipos |
+| GET | `/api/leagues/:slug/results` | Últimos resultados con lo que decía el modelo, y su porcentaje de aciertos (`?ids=1,2` para partidos puntuales) |
 | GET | `/api/leagues/:slug/predictions` | Predicciones de todos los próximos partidos |
 | GET | `/api/leagues/:slug/history-status` | Estado del historial ingerido (partidos y temporadas guardadas) |
 

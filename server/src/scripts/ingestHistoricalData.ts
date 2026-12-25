@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../env";
 import { LEAGUES, getLeagueBySlug } from "../config/leagues";
 import { fetchFinishedFixtures, isLiveModeAvailable } from "../services/apiFootballClient";
 import { countMatchesForLeague, recordIngestion, upsertMatches } from "../db/historicalRepository";

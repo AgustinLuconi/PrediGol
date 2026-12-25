@@ -2,13 +2,14 @@ import { useMemo, useState } from "react";
 import OutcomeBands from "../components/OutcomeBands";
 import ScoreMatrix from "../components/ScoreMatrix";
 import ScreenTitle from "../components/ScreenTitle";
+import { href } from "../hooks/useRoute";
 import { formatDecimal } from "../utils/format";
 import { Outcome, buildScoreMatrix, mostLikelyScore, outcomeProbabilities } from "../utils/scoreMatrix";
 
 const STEPS = [
   {
     title: "Mide a cada equipo",
-    text: "Mira cuántos goles anota y recibe, por separado de local y de visitante, y los compara con el promedio de la competición.",
+    text: "Mira cuántos goles anota y recibe, por separado de local y de visitante, y los compara con el promedio de la competición. Con pocos partidos jugados, se apoya más en ese promedio.",
   },
   {
     title: "Estima los goles del partido",
@@ -63,6 +64,17 @@ export default function ModelScreen() {
             <p className="mt-1.5 max-w-prose text-suave">
               Lesiones, suspensiones, cambios de técnico, clima ni la importancia del partido. Si hay pocos partidos
               cargados, el análisis avisa que la confianza es baja.
+            </p>
+            <h3 className="mt-6 text-lg font-bold">Cuánto acierta</h3>
+            <p className="mt-1.5 max-w-prose text-suave">
+              Cada competición con datos reales tiene una sección Resultados, que repasa los partidos jugados y compara
+              lo que decía el modelo con lo que pasó.{" "}
+              <a
+                href={href({ screen: "competicion", league: "premier-league", tab: "resultados" })}
+                className="font-semibold text-tinta underline underline-offset-4"
+              >
+                Ver los de Premier League
+              </a>
             </p>
           </div>
         </div>
