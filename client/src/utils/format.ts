@@ -2,26 +2,36 @@ export function formatPercent(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
-const dateFormatter = new Intl.DateTimeFormat("es-AR", {
-  weekday: "short",
-  day: "2-digit",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+export function formatDecimal(value: number, digits = 2): string {
+  return value.toLocaleString("es-AR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
 
-export function formatMatchDate(iso: string): string {
-  try {
-    return dateFormatter.format(new Date(iso));
-  } catch {
-    return iso;
-  }
+const timeFormatter = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
+const dayFormatter = new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long" });
+const shortDayFormatter = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short" });
+
+function format(formatter: Intl.DateTimeFormat, iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "A confirmar" : formatter.format(date);
+}
+
+export const formatTime = (iso: string) => format(timeFormatter, iso);
+export const formatShortDay = (iso: string) => format(shortDayFormatter, iso);
+
+export function formatDay(iso: string): string {
+  const text = format(dayFormatter, iso);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function formEffect(factor: number): string {
+  const pct = Math.round((factor - 1) * 100);
+  return pct > 0 ? `+${pct}%` : pct < 0 ? `−${Math.abs(pct)}%` : "sin cambio";
 }
 
 export function initials(name: string): string {
   return name
     .split(/\s+/)
-    .filter(Boolean)
+    .filter((w) => /^[\p{L}\d]/u.test(w) && !/^(de|del|la|el)$/i.test(w))
     .slice(0, 2)
     .map((w) => w[0])
     .join("")
