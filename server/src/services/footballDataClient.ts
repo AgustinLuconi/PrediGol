@@ -1,0 +1,151 @@
+import axios from "axios";
+import { Fixture, PlayedMatch, Team } from "../types";
+import { getOrFetch } from "./cache";
+import { SeasonData } from "./openFootballClient";
+import { displayName } from "./teamNames";
+
+/**
+ * football-data.org (https://www.football-data.org): plan gratuito con clave,
+ * 10 pedidos por minuto. Un solo pedido por competición trae calendario,
+ * resultados y escudos de toda la temporada.
+ */
+const BASE_URL = process.env.FOOTBALL_DATA_URL || "https://api.football-data.org/v4";
+const MAX_PER_MINUTE = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Con menos partidos que esto, se suma la temporada anterior. */
+const EARLY_SEASON_MATCHES = 60;
+
+const CODES: Record<string, string> = {
+  "premier-league": "PL",
+  "la-liga": "PD",
+  "serie-a": "SA",
+  bundesliga: "BL1",
+  "ligue-1": "FL1",
+  brasileirao: "BSA",
+  "champions-league": "CL",
+  mundial: "WC",
+};
+
+const apiKey = () => process.env.FOOTBALL_DATA_KEY?.trim();
+export const isFootballDataAvailable = () => Boolean(apiKey());
+
+interface ApiTeam {
+  id: number | null;
+  name: string | null;
+  shortName?: string | null;
+  crest?: string | null;
+}
+
+type Goals = { home: number | null; away: number | null };
+
+export interface ApiMatch {
+  id: number;
+  utcDate: string;
+  status: string;
+  matchday?: number | null;
+  venue?: string | null;
+  season?: { startDate?: string };
+  homeTeam: ApiTeam;
+  awayTeam: ApiTeam;
+  score: {
+    duration?: string;
+    fullTime: Goals;
+    regularTime?: Goals;
+    extraTime?: Goals;
+    penalties?: Goals;
+  };
+}
+
+let sent: number[] = [];
+
+/** Espera lo necesario para no pasar de 10 pedidos por minuto. */
+async function takeTurn(): Promise<void> {
+  for (;;) {
+    const now = Date.now();
+    sent = sent.filter((t) => now - t < 60_000);
+    if (sent.length < MAX_PER_MINUTE) {
+      sent.push(now);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60_050 - (now - sent[0])));
+  }
+}
+
+async function fetchMatches(code: string, season?: number): Promise<ApiMatch[]> {
+  await takeTurn();
+  const { data } = await axios.get<{ matches?: ApiMatch[] }>(`${BASE_URL}/competitions/${code}/matches`, {
+    timeout: 15_000,
+    headers: { "X-Auth-Token": apiKey() },
+    params: season ? { season } : undefined,
+  });
+  return data.matches ?? [];
+}
+
+const UPCOMING = new Set(["SCHEDULED", "TIMED"]);
+
+export function parseMatches(slug: string, current: ApiMatch[], previous: ApiMatch[], now: Date): SeasonData {
+  const makeTeam = (t: ApiTeam): Team => {
+    const name = displayName(t.name ?? "");
+    return { id: t.id!, name, shortName: t.shortName ?? name, logo: t.crest ?? undefined, leagueSlug: slug };
+  };
+  const teams = new Map<number, Team>();
+  const fixtures: Fixture[] = [];
+  const played: PlayedMatch[] = [];
+
+  const read = (m: ApiMatch, isCurrent: boolean) => {
+    // En las copas hay llaves sin equipos definidos todavía.
+    if (!m.homeTeam?.id || !m.awayTeam?.id) return;
+    const homeTeam = makeTeam(m.homeTeam);
+    const awayTeam = makeTeam(m.awayTeam);
+    const round = m.matchday ? `Fecha ${m.matchday}` : undefined;
+    if (isCurrent) {
+      teams.set(homeTeam.id, homeTeam);
+      teams.set(awayTeam.id, awayTeam);
+    }
+    // El modelo estima 90 minutos: si hubo alargue se usa el resultado reglamentario.
+    const ninety = m.score.regularTime ?? m.score.fullTime;
+    if (m.status === "FINISHED" && ninety.home !== null && ninety.away !== null) {
+      const { penalties, extraTime } = m.score;
+      let extra: string | undefined;
+      if (m.score.duration === "PENALTY_SHOOTOUT" && penalties) extra = `${penalties.home}-${penalties.away} en penales`;
+      else if (m.score.duration === "EXTRA_TIME" && extraTime) {
+        extra = `${ninety.home + (extraTime.home ?? 0)}-${ninety.away + (extraTime.away ?? 0)} en el alargue`;
+      }
+      played.push({ id: m.id, date: m.utcDate, round, homeTeam, awayTeam, homeGoals: ninety.home, awayGoals: ninety.away, extra });
+    } else if (isCurrent && UPCOMING.has(m.status) && Date.parse(m.utcDate) > now.getTime()) {
+      fixtures.push({
+        id: m.id,
+        leagueSlug: slug,
+        date: m.utcDate,
+        homeTeam,
+        awayTeam,
+        round,
+        venue: m.venue ?? undefined,
+        // SCHEDULED: hay fecha pero la hora no está confirmada.
+        timeTbd: m.status === "SCHEDULED",
+      });
+    }
+  };
+  previous.forEach((m) => read(m, false));
+  current.forEach((m) => read(m, true));
+
+  const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date);
+  return { teams: [...teams.values()], fixtures: fixtures.sort(byDate), played: played.sort(byDate) };
+}
+
+/** null si no hay clave o el plan gratuito no cubre la competición. */
+export async function fetchFootballData(slug: string, now = new Date()): Promise<SeasonData | null> {
+  const code = CODES[slug];
+  if (!code || !isFootballDataAvailable()) return null;
+
+  const current = await fetchMatches(code);
+  let previous: ApiMatch[] = [];
+  const startYear = Number(current[0]?.season?.startDate?.slice(0, 4));
+  if (startYear && slug !== "mundial" && current.filter((m) => m.status === "FINISHED").length < EARLY_SEASON_MATCHES) {
+    // La temporada anterior no cambia: alcanza con pedirla una vez por día. Si falla, se sigue sin ella.
+    previous = await getOrFetch(`football-data-previous:${code}:${startYear}`, DAY_MS, () => fetchMatches(code, startYear - 1)).catch(
+      () => []
+    );
+  }
+  return current.length > 0 ? parseMatches(slug, current, previous, now) : null;
+}

@@ -35,7 +35,7 @@ export default function SimulatorScreen({ league, home, away }: Props) {
         detail={
           <>
             <p>Enfrentá a dos equipos cualquiera de {league.name}.</p>
-            {data && <div className="mt-1"><SourceBadge source={data.source} historicalMatchesUsed={data.historicalMatchesUsed} /></div>}
+            {data && <div className="mt-1"><SourceBadge source={data.source} historicalMatchesUsed={data.historicalMatchesUsed} resultsUntil={data.resultsUntil} /></div>}
           </>
         }
       >

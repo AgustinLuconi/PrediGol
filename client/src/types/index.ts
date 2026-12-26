@@ -40,6 +40,7 @@ export interface Fixture {
   awayTeam: Team;
   venue?: string;
   round?: string;
+  timeTbd?: boolean;
 }
 
 export interface ScoreProbability {
@@ -74,7 +75,35 @@ export interface PredictionResult {
   dataSource: DataSource;
 }
 
-export type DataSource = "live" | "demo" | "historical";
+export type DataSource = "live" | "demo" | "historical" | "football-data" | "openfootball";
+
+export interface PlayedMatch {
+  id: number;
+  date: string;
+  round?: string;
+  homeTeam: Team;
+  awayTeam: Team;
+  homeGoals: number;
+  awayGoals: number;
+  extra?: string;
+}
+
+/** Un partido jugado y lo que el modelo decía antes de que empezara. */
+export interface MatchEvaluation {
+  match: PlayedMatch;
+  probabilities?: PredictionResult["probabilities"];
+  pick?: "local" | "empate" | "visita";
+  hit?: boolean;
+}
+
+export interface ModelAccuracy {
+  total: number;
+  hits: number;
+  homeWins: number;
+  from: string;
+  to: string;
+  bins: { label: string; total: number; hits: number; expected: number }[];
+}
 
 export interface MatchPrediction {
   fixture: Fixture;

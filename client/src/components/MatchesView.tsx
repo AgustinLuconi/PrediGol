@@ -19,7 +19,7 @@ export default function MatchesView({ matches, initial }: { matches: MatchPredic
   if (matches.length === 0) {
     return (
       <p className="max-w-prose py-10 text-suave">
-        No hay partidos programados en esta competición. Elegí otra o mirá las estadísticas en Equipos.
+        No hay partidos programados en esta competición. Mirá cómo le fue al modelo en Resultados, o las estadísticas en Equipos.
       </p>
     );
   }

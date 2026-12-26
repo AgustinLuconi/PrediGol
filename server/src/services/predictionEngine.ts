@@ -31,10 +31,17 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/** Evita divisiones por cero cuando un equipo no tiene partidos jugados todavía. */
-function safeRate(goals: number, matches: number, fallback: number): number {
-  if (matches <= 0) return fallback;
-  return goals / matches;
+/**
+ * Partidos "promedio" que se le suman a cada equipo antes de estimar su fuerza.
+ * Sin esto, unos pocos resultados abultados daban predicciones demasiado seguras:
+ * donde el modelo decía 72% se cumplía el 65%. El valor se eligió con la primera
+ * mitad de 3.800 partidos reales y se comprobó con la segunda.
+ */
+const PRIOR_MATCHES = 6;
+
+/** Goles por partido, acercados al promedio de la competición cuando hay poca muestra. */
+function safeRate(goals: number, matches: number, average: number): number {
+  return (goals + PRIOR_MATCHES * average) / (matches + PRIOR_MATCHES);
 }
 
 /**

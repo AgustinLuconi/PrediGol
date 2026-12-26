@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { getAllPredictions } from "../api/client";
 import ErrorBanner from "../components/ErrorBanner";
+import PastPicks from "../components/PastPicks";
 import PickButtons from "../components/PickButtons";
 import ScreenTitle from "../components/ScreenTitle";
 import { TeamsSkeleton } from "../components/Skeletons";
@@ -8,7 +9,7 @@ import { setPicks, usePicks } from "../hooks/storage";
 import { useAnimatedNumber } from "../hooks/useAnimatedNumber";
 import { useAsync } from "../hooks/useAsync";
 import { LeagueConfig, MatchPrediction } from "../types";
-import { formatDecimal, formatPercent, formatShortDay, formatTime } from "../utils/format";
+import { formatDecimal, formatPercent, formatShortDay, kickoffTime } from "../utils/format";
 import { Outcome, favorite } from "../utils/scoreMatrix";
 
 const NAMES: Record<Outcome, string> = { local: "local", empate: "empate", visita: "visita" };
@@ -40,6 +41,8 @@ export default function ProdeScreen({ league }: { league: LeagueConfig }) {
       {!error && !data && <TeamsSkeleton />}
       {data && matches.length === 0 && <p className="py-10 text-suave">No hay partidos programados en esta competición. Elegí otra.</p>}
 
+      {data && <PastPicks league={league.slug} upcoming={matches.map((m) => m.fixture.id)} />}
+
       {matches.length > 0 && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1.500fr)_minmax(0,1fr)] lg:items-start">
           <ul className="rounded-lg bg-panel px-4 sm:px-6">
@@ -63,7 +66,7 @@ function Ticket({ match }: { match: MatchPrediction }) {
         <p className="font-semibold leading-snug">{fixture.homeTeam.name}</p>
         <p className="font-semibold leading-snug">{fixture.awayTeam.name}</p>
         <p className="cifras mt-1 text-sm text-suave">
-          {formatShortDay(fixture.date)}, {formatTime(fixture.date)}. Modelo: {NAMES[best]} {formatPercent(chance(match, best))}
+          {formatShortDay(fixture.date)}, {kickoffTime(fixture)}. Modelo: {NAMES[best]} {formatPercent(chance(match, best))}
         </p>
       </div>
       <PickButtons match={match} />
@@ -147,8 +150,8 @@ function Summary({ matches, chosen, agree, expected, league }: SummaryProps) {
         )}
       </div>
       <p className="mt-6 text-sm text-suave">
-        Los aciertos esperados suman la probabilidad que el modelo le da a cada elección tuya. Todavía no se cargan
-        resultados finales, así que no hay puntaje.
+        Los aciertos esperados suman la probabilidad que el modelo le da a cada elección tuya. Cuando se juegue el
+        partido, sumás un punto por cada acierto.
       </p>
     </section>
   );

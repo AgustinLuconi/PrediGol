@@ -1,8 +1,9 @@
-import { LeagueAverages, MatchResult, Team, TeamStats } from "../types";
+import { LeagueAverages, MatchResult, PlayedMatch, Team, TeamStats } from "../types";
 import {
   countMatchesForLeague,
   getFinishedMatchesForLeague,
   getIngestionStatus,
+  RawMatchRow,
   IngestionStatus,
 } from "../db/historicalRepository";
 
@@ -50,6 +51,24 @@ export function hasSufficientHistoricalData(leagueSlug: string, minMatches = MIN
   return countMatchesForLeague(leagueSlug) >= minMatches;
 }
 
+/** Igual que computeHistoricalDataset, pero con partidos de cualquier fuente y a una fecha dada. */
+export function datasetFromMatches(leagueSlug: string, played: PlayedMatch[], now = Date.now()): HistoricalDataset {
+  return computeFromRows(
+    leagueSlug,
+    played.map((m) => ({
+      fixture_id: m.id,
+      date: m.date,
+      home_team_id: m.homeTeam.id,
+      home_team_name: m.homeTeam.name,
+      away_team_id: m.awayTeam.id,
+      away_team_name: m.awayTeam.name,
+      home_goals: m.homeGoals,
+      away_goals: m.awayGoals,
+    })),
+    now
+  );
+}
+
 /**
  * Calcula estadísticas por equipo a partir del historial guardado localmente,
  * ponderando cada partido según su antigüedad (los más recientes pesan más).
@@ -58,8 +77,11 @@ export function hasSufficientHistoricalData(leagueSlug: string, minMatches = MIN
  * del modelo de Poisson.
  */
 export function computeHistoricalDataset(leagueSlug: string): HistoricalDataset {
-  const rows = getFinishedMatchesForLeague(leagueSlug); // ordenados por fecha ascendente
-  const now = Date.now();
+  return computeFromRows(leagueSlug, getFinishedMatchesForLeague(leagueSlug), Date.now());
+}
+
+/** `rows` debe venir ordenado por fecha ascendente. */
+function computeFromRows(leagueSlug: string, rows: RawMatchRow[], now: number): HistoricalDataset {
   const acc = new Map<number, Accumulator>();
 
   function getAcc(id: number, name: string): Accumulator {

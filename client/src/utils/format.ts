@@ -18,6 +18,11 @@ function format(formatter: Intl.DateTimeFormat, iso: string): string {
 export const formatTime = (iso: string) => format(timeFormatter, iso);
 export const formatShortDay = (iso: string) => format(shortDayFormatter, iso);
 
+/** Hora del partido, o un aviso si todavía no está confirmada. */
+export function kickoffTime({ date, timeTbd }: { date: string; timeTbd?: boolean }): string {
+  return timeTbd ? "hora a confirmar" : `${formatTime(date)} h`;
+}
+
 export function formatDay(iso: string): string {
   const text = format(dayFormatter, iso);
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -37,3 +42,8 @@ export function initials(name: string): string {
     .join("")
     .toUpperCase();
 }
+
+const longDayFormatter = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long" });
+export const formatLongDay = (iso: string) => format(longDayFormatter, iso);
+const monthFormatter = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric" });
+export const formatMonth = (iso: string) => format(monthFormatter, iso);

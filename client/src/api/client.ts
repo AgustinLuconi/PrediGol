@@ -1,4 +1,4 @@
-import { DataSource, Fixture, LeagueConfig, MatchPrediction, PredictionResult, Team, TeamStats } from "../types";
+import { DataSource, Fixture, LeagueConfig, MatchEvaluation, MatchPrediction, ModelAccuracy, PredictionResult, Team, TeamStats } from "../types";
 
 const BASE_URL = "/api";
 
@@ -27,6 +27,7 @@ export function getTeams(leagueSlug: string): Promise<{
   league: LeagueConfig;
   source: DataSource;
   historicalMatchesUsed?: number;
+  resultsUntil?: string;
   teams: (Team & { stats: TeamStats | null })[];
 }> {
   return request(`/leagues/${leagueSlug}/teams`);
@@ -47,9 +48,22 @@ export function getAllPredictions(leagueSlug: string): Promise<{
   league: LeagueConfig;
   source: DataSource;
   historicalMatchesUsed?: number;
+  resultsUntil?: string;
   predictions: { fixture: Fixture; prediction: PredictionResult }[];
 }> {
   return request(`/leagues/${leagueSlug}/predictions`);
+}
+
+export interface Results {
+  source: DataSource;
+  resultsUntil?: string;
+  accuracy: ModelAccuracy | null;
+  results: MatchEvaluation[];
+}
+
+/** Los últimos resultados, o solo los de `ids`. */
+export function getResults(leagueSlug: string, ids?: string[]): Promise<Results> {
+  return request(`/leagues/${leagueSlug}/results${ids ? `?ids=${ids.join(",")}` : ""}`);
 }
 
 export interface HistoryStatus {

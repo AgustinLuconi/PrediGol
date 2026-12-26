@@ -13,7 +13,7 @@ import { toggleFollowed, useFollowed } from "../hooks/storage";
 import { useAsyncMany } from "../hooks/useAsync";
 import { href, navigate } from "../hooks/useRoute";
 import { LeagueConfig, MatchPrediction } from "../types";
-import { formatDay, formatTime } from "../utils/format";
+import { formatDay, kickoffTime } from "../utils/format";
 
 type Highlight = "definido" | "parejo" | "goles";
 
@@ -67,12 +67,15 @@ export default function HomeScreen({ leagues }: { leagues: LeagueConfig[] }) {
     (best, m) => (!best || SCORE[highlight](m) > SCORE[highlight](best) ? m : best),
     null
   );
-  const demo = loaded.find((r) => r.source === "demo");
+  const demo = new Set(loaded.filter((r) => r.source === "demo").map((r) => r.league.slug));
+  // Si hay varias fuentes, se muestra la que tiene los resultados más viejos.
+  const source = [...loaded].sort((a, b) => (a.resultsUntil ?? "9").localeCompare(b.resultsUntil ?? "9"))[0];
+  const allDemo = loaded.length > 0 && demo.size === loaded.length;
 
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-x-8">
-        <ScreenTitle detail={demo && <SourceBadge source="demo" />}>Próximos partidos</ScreenTitle>
+        <ScreenTitle detail={source && <SourceBadge source={source.source} resultsUntil={source.resultsUntil} />}>Próximos partidos</ScreenTitle>
         <button
           onClick={() => setChoosing(!choosing)}
           aria-expanded={choosing}
@@ -123,7 +126,7 @@ export default function HomeScreen({ leagues }: { leagues: LeagueConfig[] }) {
                   aria-pressed={on}
                   aria-label={`${formatDay(list[0].fixture.date)}, ${list.length} partidos`}
                   onClick={() => setDay(key)}
-                  className={`flex w-[5.250rem] shrink-0 flex-col items-start rounded-md px-3 py-2.5 text-left transition-colors focus-visible:-outline-offset-2 ${
+                  className={`flex w-24 shrink-0 flex-col items-start rounded-md px-3 py-2.5 text-left transition-colors focus-visible:-outline-offset-2 ${
                     on ? "bg-tinta text-panel" : "bg-panel hover:bg-linea"
                   }`}
                 >
@@ -142,7 +145,7 @@ export default function HomeScreen({ leagues }: { leagues: LeagueConfig[] }) {
               <div className="sin-barra mb-2 overflow-x-auto">
                 <Segmented variant="filtro" label="Destacar" options={HIGHLIGHTS} value={highlight} onChange={setHighlight} />
               </div>
-              <Featured match={featured} league={leagues.find((l) => l.slug === featured.fixture.leagueSlug)} />
+              <Featured demo={!allDemo && demo.has(featured.fixture.leagueSlug)} match={featured} league={leagues.find((l) => l.slug === featured.fixture.leagueSlug)} />
             </section>
 
             <section aria-label="Partidos del día">
@@ -161,6 +164,7 @@ export default function HomeScreen({ leagues }: { leagues: LeagueConfig[] }) {
                       <Flag slug={l.slug} />
                       <span className="truncate">{l.name}</span>
                     </a>
+                    {demo.has(l.slug) && !allDemo && <p className="text-sm text-suave">Datos de ejemplo</p>}
                     <ul>
                       {list.map((m) => (
                         <li key={m.fixture.id} className="border-b border-linea">
@@ -182,7 +186,7 @@ export default function HomeScreen({ leagues }: { leagues: LeagueConfig[] }) {
 const openMatch = ({ fixture }: MatchPrediction) =>
   navigate({ screen: "competicion", league: fixture.leagueSlug, tab: "partidos", match: fixture.id });
 
-function Featured({ match, league }: { match: MatchPrediction; league?: LeagueConfig }) {
+function Featured({ match, league, demo }: { match: MatchPrediction; league?: LeagueConfig; demo: boolean }) {
   const { fixture, prediction } = match;
   const { home, away } = prediction.mostLikelyScore;
   return (
@@ -190,7 +194,7 @@ function Featured({ match, league }: { match: MatchPrediction; league?: LeagueCo
       <div className="p-4 sm:p-6">
         <p className="flex items-center gap-2 text-sm text-suave">
           {league && <Flag slug={league.slug} />}
-          {league?.name}, {formatTime(fixture.date)} h
+          {league?.name}, {kickoffTime(fixture)}{demo && " (datos de ejemplo)"}
         </p>
         <div className="mt-5 flex items-center justify-between gap-3">
           <TeamBadge team={fixture.homeTeam} size={52} />

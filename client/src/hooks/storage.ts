@@ -31,7 +31,7 @@ function createStore<T>(key: string, initial: T, valid: (value: unknown) => bool
 
 const followed = createStore<string[]>(
   "predigol-seguidas",
-  ["liga-profesional-argentina", "premier-league", "champions-league", "libertadores"],
+  ["premier-league", "la-liga", "serie-a", "bundesliga", "ligue-1"],
   Array.isArray
 );
 
@@ -44,6 +44,10 @@ export function toggleFollowed(slug: string) {
 export interface SavedPick {
   outcome: Outcome;
   league: string;
+  /** Copia del partido, para poder mostrarlo cuando ya no está entre los próximos. */
+  home?: string;
+  away?: string;
+  date?: string;
 }
 export type Picks = Record<string, SavedPick>;
 
@@ -58,7 +62,10 @@ export const usePicks = picks.use;
 export function setPicks(entries: { match: MatchPrediction; outcome: Outcome | null }[]) {
   const next = { ...picks.get() };
   for (const { match, outcome } of entries) {
-    if (outcome) next[match.fixture.id] = { outcome, league: match.fixture.leagueSlug };
+    if (outcome) {
+      const { id, leagueSlug, homeTeam, awayTeam, date } = match.fixture;
+      next[id] = { outcome, league: leagueSlug, home: homeTeam.name, away: awayTeam.name, date };
+    }
     else delete next[match.fixture.id];
   }
   picks.set(next);
