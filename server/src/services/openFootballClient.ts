@@ -41,6 +41,8 @@ const OPEN_LEAGUES: Record<string, OpenLeague> = {
   mundial: { files: () => ["worldcup.json/master/2026/worldcup.json"], timeZone: "UTC" },
 };
 
+export const coversOpenFootball = (slug: string) => slug in OPEN_LEAGUES;
+
 export interface OpenMatch {
   round?: string;
   date: string;

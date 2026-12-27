@@ -43,6 +43,14 @@ const CACHE_TTL_MS = (Number(process.env.CACHE_TTL_MINUTES) || 30) * 60 * 1000;
 const apiKey = () => process.env.FOOTBALL_DATA_KEY?.trim();
 export const isFootballDataAvailable = () => Boolean(apiKey());
 
+export const coversFootballData = (slug: string) => isFootballDataAvailable() && slug in CODES;
+
+/**
+ * Los escudos son marcas de cada club: football-data.org aclara que para
+ * publicarlos hace falta su permiso. SHOW_TEAM_LOGOS=false usa escudos neutros.
+ */
+const showLogos = () => process.env.SHOW_TEAM_LOGOS !== "false";
+
 interface ApiTeam {
   id: number | null;
   name: string | null;
@@ -100,7 +108,7 @@ const UPCOMING = new Set(["SCHEDULED", "TIMED"]);
 export function parseMatches(slug: string, current: ApiMatch[], previous: ApiMatch[], now: Date): SeasonData {
   const makeTeam = (t: ApiTeam): Team => {
     const name = displayName(t.name ?? "");
-    return { id: t.id!, name, shortName: t.shortName ?? name, logo: t.crest ?? undefined, leagueSlug: slug };
+    return { id: t.id!, name, shortName: t.shortName ?? name, logo: (showLogos() && t.crest) || undefined, leagueSlug: slug };
   };
   const teams = new Map<number, Team>();
   const fixtures: Fixture[] = [];

@@ -51,7 +51,7 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
      resultados y escudos de la temporada en un solo pedido por competición.
   4. **openfootball (`openfootball`)**: sin clave, calendario y resultados
      reales de dominio público. Combina hasta tres temporadas.
-  5. **Demo (`demo`)**: datos de ejemplo generados de forma
+  5. **Demo (`demo`)**: solo con `SHOW_DEMO=true`, datos de ejemplo generados de forma
      determinística (`src/data/mock`) con equipos reales de cada
      competición, para que la app funcione "out of the box".
 
@@ -132,7 +132,7 @@ La app prueba las fuentes en este orden y usa la primera que tenga datos de la c
 | [API-FOOTBALL](https://www.api-football.com/) | `API_FOOTBALL_KEY` | Todas las competiciones | Gratis: 100 pedidos por día; puede no incluir la temporada actual |
 | [football-data.org](https://www.football-data.org/) | `FOOTBALL_DATA_KEY` (gratis) | Partidos, resultados al día y escudos | 10 pedidos por minuto; sin Argentina ni Libertadores |
 | [openfootball](https://github.com/openfootball) | No necesita | Calendario y resultados reales, dominio público | Lo cargan voluntarios: los resultados pueden atrasarse semanas |
-| Datos de ejemplo | No necesita | Equipos reales con estadísticas inventadas | Solo si no hay nada mejor |
+| Datos de ejemplo | No necesita | Equipos reales con estadísticas inventadas | Solo con `SHOW_DEMO=true` |
 
 | Competición | openfootball | football-data.org |
 |---|---|---|
@@ -146,6 +146,9 @@ Para usar claves, copiá `.env.example` a `.env` en la raíz del proyecto y comp
 ```bash
 cp .env.example .env
 ```
+
+Solo se muestran las competiciones con datos reales. La Liga Profesional Argentina y la Libertadores quedan
+ocultas mientras no haya una fuente gratuita que permita usarlas en una app pública.
 
 La app siempre indica de dónde salen los datos y hasta qué fecha hay resultados.
 
@@ -200,16 +203,26 @@ npm run dev:server
 npm run dev:client
 ```
 
-## Build de producción
+## Publicar
+
+El servidor entrega también la app ya compilada, así que alcanza con un solo servicio:
 
 ```bash
 npm run build
-npm start
+npm start        # todo en http://localhost:4000
 ```
 
-`npm start` sirve la API compilada (`server/dist`). El build del frontend
-queda en `client/dist` y puede desplegarse en cualquier hosting estático
-(Vercel, Netlify, etc.), apuntando `/api` al backend desplegado.
+El archivo `render.yaml` la deja lista para el plan gratuito de [Render](https://render.com):
+
+1. Creá una cuenta en Render con tu usuario de GitHub.
+2. Elegí **New > Blueprint** y seleccioná este repositorio.
+3. Cuando pida `FOOTBALL_DATA_KEY`, pegá tu clave. Queda guardada en Render, no en el repositorio.
+4. Confirmá. Cada cambio que llegue a la rama principal se publica solo.
+
+En el plan gratuito, el servicio se duerme tras 15 minutos sin visitas y la siguiente tarda cerca de un minuto.
+
+Condiciones de football-data.org a respetar: el crédito del pie de página tiene que quedar visible, y los
+escudos de los clubes necesitan permiso para publicarse (`SHOW_TEAM_LOGOS=false` usa escudos neutros).
 
 ## Tests
 

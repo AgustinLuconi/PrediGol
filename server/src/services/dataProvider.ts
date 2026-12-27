@@ -1,11 +1,11 @@
-import { getLeagueBySlug } from "../config/leagues";
+import { LEAGUES, getLeagueBySlug } from "../config/leagues";
 import { DataSource, Fixture, LeagueAverages, MatchEvaluation, PlayedMatch, Team, TeamStats } from "../types";
 import { fetchLeagueStandingsStats, fetchUpcomingFixtures, isLiveModeAvailable } from "./apiFootballClient";
 import { DomesticLeague, withDomesticForm } from "./domesticForm";
-import { fetchFootballData } from "./footballDataClient";
+import { coversFootballData, fetchFootballData } from "./footballDataClient";
 import { computeHistoricalDataset, datasetFromMatches, hasSufficientHistoricalData } from "./historicalDataProvider";
 import { evaluateModel } from "./modelEvaluation";
-import { SeasonData, fetchOpenFootball } from "./openFootballClient";
+import { SeasonData, coversOpenFootball, fetchOpenFootball } from "./openFootballClient";
 import { getOrFetch } from "./cache";
 import {
   getMockFixtures,
@@ -112,19 +112,34 @@ function datasetFromSeason(leagueSlug: string, source: DataSource, season: Seaso
   };
 }
 
+/**
+ * Últimos datos buenos de cada fuente. Si una actualización falla se siguen
+ * usando: pasar a otra fuente cambiaría los ids de los partidos y Mi Prode
+ * perdería sus pronósticos.
+ */
+const lastGood = new Map<string, LeagueDataset>();
+
 /** Un proveedor caído no debe romper la app: se avisa y se prueba con el siguiente. */
 function trySeason(
   leagueSlug: string,
   source: DataSource,
   load: (slug: string) => Promise<SeasonData | null>
 ): Promise<LeagueDataset | null> {
-  return getOrFetch(`${source}:${leagueSlug}`, CACHE_TTL_MS, async () => {
+  const key = `${source}:${leagueSlug}`;
+  return getOrFetch(key, CACHE_TTL_MS, async () => {
     try {
       const season = await load(leagueSlug);
-      return season && season.played.length > 0 ? datasetFromSeason(leagueSlug, source, season) : null;
+      if (!season || season.played.length === 0) return null;
+      const dataset = datasetFromSeason(leagueSlug, source, season);
+      lastGood.set(key, dataset);
+      return dataset;
     } catch (err) {
-      console.warn(`[dataProvider] ${source} no respondió para "${leagueSlug}": ${(err as Error).message}`);
-      return null;
+      const previous = lastGood.get(key) ?? null;
+      console.warn(
+        `[dataProvider] ${source} no respondió para "${leagueSlug}": ${(err as Error).message}` +
+          (previous ? ". Se siguen usando los últimos datos." : "")
+      );
+      return previous;
     }
   });
 }
@@ -143,6 +158,18 @@ export function getEvaluations(leagueSlug: string, dataset: LeagueDataset): Matc
   }
   return evaluations;
 }
+
+/** Los datos de ejemplo no se mezclan con los reales: hay que pedirlos con SHOW_DEMO=true. */
+const showDemo = () => process.env.SHOW_DEMO === "true";
+
+/** Competiciones que se ofrecen: las que alguna fuente configurada cubre con datos reales. */
+export function availableLeagues() {
+  return LEAGUES.filter(
+    ({ slug }) => showDemo() || isLiveModeAvailable() || coversFootballData(slug) || coversOpenFootball(slug)
+  );
+}
+
+export class NoDataError extends Error {}
 
 function demoDataset(leagueSlug: string): LeagueDataset {
   return {
@@ -163,11 +190,12 @@ export async function getLeagueDataset(leagueSlug: string): Promise<LeagueDatase
   if (live && live.fixtures.length > 0 && live.statsByTeamId.size > 0) {
     return live;
   }
-  return (
+  const real =
     (await trySeason(leagueSlug, "football-data", fetchFootballData)) ??
-    (await trySeason(leagueSlug, "openfootball", fetchOpenFootball)) ??
-    demoDataset(leagueSlug)
-  );
+    (await trySeason(leagueSlug, "openfootball", fetchOpenFootball));
+  if (real) return real;
+  if (showDemo()) return demoDataset(leagueSlug);
+  throw new NoDataError(`Todavía no hay datos de ${league.name}`);
 }
 
 export async function getFixtureWithTeams(
