@@ -5,6 +5,7 @@ import { useAnimatedNumber } from "../hooks/useAnimatedNumber";
 import { Outcome } from "../utils/scoreMatrix";
 import { href } from "../hooks/useRoute";
 import FormBadges from "./FormBadges";
+import MatchPreview from "./MatchPreview";
 import OutcomeBands from "./OutcomeBands";
 import PickButtons from "./PickButtons";
 import ScoreMatrix from "./ScoreMatrix";
@@ -44,6 +45,7 @@ export default function MatchAnalysis({ match, simulated }: { match: MatchPredic
             <PickButtons match={match} />
           </div>
         )}
+        {!simulated && <MatchPreview fixture={fixture} />}
         <ScoreMatrix prediction={prediction} highlight={hovered} />
 
         <div className="grid gap-x-8 gap-y-8 sm:grid-cols-2">

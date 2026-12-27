@@ -7,6 +7,7 @@ import { computeHistoricalDataset, datasetFromMatches, hasSufficientHistoricalDa
 import { evaluateModel } from "./modelEvaluation";
 import { SeasonData, coversOpenFootball, fetchOpenFootball } from "./openFootballClient";
 import { NEWCOMER } from "./teamStrength";
+import { withXg } from "./premierExtras";
 import { getOrFetch } from "./cache";
 import {
   getMockFixtures,
@@ -150,6 +151,7 @@ function trySeason(
     try {
       const season = await load(leagueSlug);
       if (!season || season.played.length === 0) return null;
+      season.played = await withXg(leagueSlug, season.played);
       const dataset = datasetFromSeason(leagueSlug, source, season);
       lastGood.set(key, dataset);
       return dataset;

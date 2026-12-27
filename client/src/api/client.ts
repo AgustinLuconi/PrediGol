@@ -1,4 +1,4 @@
-import { DataSource, Fixture, LeagueConfig, MatchEvaluation, MatchPrediction, ModelAccuracy, PredictionResult, Team, TeamStats } from "../types";
+import { DataSource, Fixture, LeagueConfig, MatchEvaluation, MatchPrediction, MatchPreview, ModelAccuracy, PredictionResult, Team, TeamStats } from "../types";
 
 const BASE_URL = "/api";
 
@@ -38,6 +38,10 @@ export function getPrediction(
   fixtureId: number
 ): Promise<{ fixture: Fixture; prediction: PredictionResult }> {
   return request(`/leagues/${leagueSlug}/fixtures/${fixtureId}/predict`);
+}
+
+export function getPreview(leagueSlug: string, fixtureId: number): Promise<MatchPreview> {
+  return request(`/leagues/${leagueSlug}/fixtures/${fixtureId}/preview`);
 }
 
 export function simulateMatch(leagueSlug: string, home: number, away: number): Promise<MatchPrediction> {

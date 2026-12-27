@@ -83,6 +83,8 @@ export interface PlayedMatch {
   /** Goles a los 90 minutos, que es lo que estima el modelo. */
   homeGoals: number;
   awayGoals: number;
+  /** Goles que valían las ocasiones de cada uno. Solo donde hay una fuente (Premier League). */
+  xg?: { home: number; away: number };
   /** Cómo terminó si hubo alargue o penales. */
   extra?: string;
 }

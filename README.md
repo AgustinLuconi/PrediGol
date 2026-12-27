@@ -49,6 +49,13 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
 
   En la Champions (342 partidos de 2024-25 y 2025-26) pasó de 57,3% a 58,8%. También se probó corregir los
   empates (Dixon-Coles) y sumar la racha reciente: no mejoraban, así que quedaron afuera.
+- **Previa de cada partido** (`src/services/preview.ts`): por qué el modelo ve favorito a un equipo, qué puede
+  complicarlo, los últimos cruces y las bajas. Se arma con reglas sobre los datos, sin inteligencia artificial.
+- **Ocasiones y bajas de la Premier** (`src/services/premierExtras.ts`): de
+  [FPL Core Insights](https://github.com/olbauday/FPL-Core-Insights), gratis y sin clave. Su autor permite usarlo en
+  sitios web y pide un enlace, que está en el pie. El modelo mezcla los goles con la calidad de las ocasiones (xG):
+  en 726 partidos no usados para ajustarlo pasó de 47,9% a 50,4% de aciertos. Las bajas se muestran, pero no
+  cambian las probabilidades. Si la fuente falla, el modelo sigue solo con los goles.
 - **Varias fuentes de datos** (`src/services/dataProvider.ts`), en orden de preferencia:
   1. **Historial local (`historical`)**: si poblaste la base de datos con
      `npm run ingest` (ver más abajo), las estadísticas de cada equipo se
