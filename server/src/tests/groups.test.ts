@@ -55,7 +55,8 @@ assert(
 
 async function main() {
   const providerUrl = await listen(provider);
-  Object.assign(process.env, { NODE_ENV: "production", FOOTBALL_DATA_KEY: "clave", FOOTBALL_DATA_URL: providerUrl, OPENFOOTBALL_URL: `${providerUrl}/nada` });
+  Object.assign(process.env, { NODE_ENV: "production", FOOTBALL_DATA_KEY: "clave", FOOTBALL_DATA_URL: providerUrl, OPENFOOTBALL_URL: `${providerUrl}/nada`,
+    PREMIER_EXTRAS_URL: `${providerUrl}/nada` });
   delete process.env.API_FOOTBALL_KEY;
   delete process.env.DATABASE_URL;
   // eslint-disable-next-line @typescript-eslint/no-var-requires

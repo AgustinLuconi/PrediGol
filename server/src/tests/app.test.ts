@@ -45,6 +45,7 @@ async function main() {
     FOOTBALL_DATA_KEY: "clave-de-prueba",
     FOOTBALL_DATA_URL: providerUrl,
     OPENFOOTBALL_URL: `${providerUrl}/nada`,
+    PREMIER_EXTRAS_URL: `${providerUrl}/nada`,
     PUBLIC_URL: "https://predigol.ejemplo",
     SHOW_TEAM_LOGOS: "false",
     // 60 ms: permite probar qué pasa cuando los datos guardados vencen.

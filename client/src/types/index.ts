@@ -111,3 +111,19 @@ export interface MatchPrediction {
 }
 
 export type TeamWithStats = Team & { stats: TeamStats | null };
+
+export interface Absence {
+  name: string;
+  reason: string;
+  chance?: number;
+  goals: number;
+  starts: number;
+}
+
+export interface MatchPreview {
+  headline: string;
+  summary: string;
+  points: { title: string; items: string[] }[];
+  meetings: PlayedMatch[];
+  absences: { home: Absence[]; away: Absence[] } | null;
+}

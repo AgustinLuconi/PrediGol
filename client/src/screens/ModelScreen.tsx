@@ -9,7 +9,7 @@ import { Outcome, buildScoreMatrix, mostLikelyScore, outcomeProbabilities } from
 const STEPS = [
   {
     title: "Mide a cada equipo",
-    text: "Mira cuántos goles anota y recibe, y contra quién: hacerle tres a la mejor defensa vale más que hacérselos a la peor. Usa la temporada actual y la anterior, y los partidos recientes pesan más. En la Champions también cuenta lo que cada equipo hizo en su liga, según el nivel de esa liga.",
+    text: "Mira cuántos goles anota y recibe, y contra quién: hacerle tres a la mejor defensa vale más que hacérselos a la peor. Usa la temporada actual y la anterior, y los partidos recientes pesan más. En la Premier también cuenta la calidad de las ocasiones que crea, no solo los goles. En la Champions, lo que cada equipo hizo en su liga, según el nivel de esa liga.",
   },
   {
     title: "Estima los goles del partido",

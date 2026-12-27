@@ -3,6 +3,7 @@ import { getLeagueBySlug } from "../config/leagues";
 import { availableLeagues, getEvaluations, getFixtureWithTeams, getLeagueDataset } from "../services/dataProvider";
 import { summarize } from "../services/modelEvaluation";
 import { predictMatch } from "../services/predictionEngine";
+import { buildPreview } from "../services/preview";
 import { isFootballDataAvailable } from "../services/footballDataClient";
 import { isLiveModeAvailable } from "../services/apiFootballClient";
 import { isDatabaseConfigured } from "../groups/database";
@@ -100,6 +101,23 @@ apiRouter.get("/leagues/:slug/fixtures/:fixtureId/predict", async (req, res, nex
 
     const prediction = predictMatch(fixture, homeStats, awayStats, dataset.averages, dataset.source);
     res.json({ fixture, prediction });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Por qué el modelo ve así el partido, últimos cruces y bajas. */
+apiRouter.get("/leagues/:slug/fixtures/:fixtureId/preview", async (req, res, next) => {
+  try {
+    const { slug, fixtureId } = req.params;
+    if (!getLeagueBySlug(slug)) return res.status(404).json({ error: `Liga "${slug}" no encontrada` });
+    const found = await getFixtureWithTeams(slug, Number(fixtureId));
+    if (!found) return res.status(404).json({ error: "Ese partido no está entre los próximos" });
+
+    const { dataset, fixture } = found;
+    const statsOf = ({ id, name }: { id: number; name: string }) => safeTeamStats(id, name, slug, dataset.statsByTeamId);
+    const prediction = predictMatch(fixture, statsOf(fixture.homeTeam), statsOf(fixture.awayTeam), dataset.averages, dataset.source);
+    res.json(await buildPreview(dataset, fixture, prediction));
   } catch (err) {
     next(err);
   }

@@ -1,5 +1,5 @@
 import { LeagueAverages, MatchResult, PlayedMatch, Team, TeamStats } from "../types";
-import { WeightedMatch, fitStrengths } from "./teamStrength";
+import { WeightedMatch, blendXg, fitStrengths } from "./teamStrength";
 import {
   countMatchesForLeague,
   getFinishedMatchesForLeague,
@@ -67,6 +67,7 @@ export function datasetFromMatches(leagueSlug: string, played: PlayedMatch[], no
       away_team_name: m.awayTeam.name,
       home_goals: m.homeGoals,
       away_goals: m.awayGoals,
+      xg: m.xg,
     })),
     now
   );
@@ -84,7 +85,7 @@ export function computeHistoricalDataset(leagueSlug: string): HistoricalDataset 
 }
 
 /** `rows` debe venir ordenado por fecha ascendente. */
-function computeFromRows(leagueSlug: string, rows: RawMatchRow[], now: number): HistoricalDataset {
+function computeFromRows(leagueSlug: string, rows: (RawMatchRow & Pick<PlayedMatch, "xg">)[], now: number): HistoricalDataset {
   const acc = new Map<number, Accumulator>();
 
   function getAcc(id: number, name: string): Accumulator {
@@ -121,6 +122,7 @@ function computeFromRows(leagueSlug: string, rows: RawMatchRow[], now: number): 
       awayGoals: row.away_goals,
       date: Date.parse(row.date),
       weight,
+      xg: row.xg,
     });
     const home = getAcc(row.home_team_id, row.home_team_name);
     const away = getAcc(row.away_team_id, row.away_team_name);
@@ -146,7 +148,8 @@ function computeFromRows(leagueSlug: string, rows: RawMatchRow[], now: number): 
     avgGoalsHome: totalHomeWeight > 0 ? totalHomeGoalsWeighted / totalHomeWeight : 1.4,
     avgGoalsAway: totalAwayWeight > 0 ? totalAwayGoalsWeighted / totalAwayWeight : 1.1,
   };
-  const strengths = fitStrengths(matches, averages);
+  const measured = blendXg(matches);
+  const strengths = fitStrengths(measured, averages);
 
   const teams: Team[] = [];
   const statsByTeamId = new Map<number, TeamStats>();
@@ -175,7 +178,7 @@ function computeFromRows(leagueSlug: string, rows: RawMatchRow[], now: number): 
     });
   }
 
-  return { teams, statsByTeamId, averages, matchesUsed: rows.length, matches };
+  return { teams, statsByTeamId, averages, matchesUsed: rows.length, matches: measured };
 }
 
 export function getHistoryStatus(leagueSlug: string): IngestionStatus {
