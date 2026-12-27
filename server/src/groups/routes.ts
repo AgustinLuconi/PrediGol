@@ -53,6 +53,7 @@ export function createGroupsRouter() {
   router.get("/groups/:code/preview", handle((req) => service.previewGroup(req.params.code)));
   router.post("/groups/:code/join", limit(30, 60), handle((req, player) => service.joinGroup(player, req.params.code, req.body ?? {})));
   router.get("/groups/:code", signedIn((req, player) => service.getGroup(player, req.params.code)));
+  router.delete("/groups/:code", signedIn((req, player) => service.deleteGroup(player, req.params.code)));
   router.delete(
     "/groups/:code/members/:id",
     signedIn((req, player) => service.removeMember(player, req.params.code, Number(req.params.id) || 0))

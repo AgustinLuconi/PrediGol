@@ -3,9 +3,9 @@ import {
   GroupDetail,
   Period,
   Score,
-  StandingRow,
   StartedMatch,
   UpcomingMatch,
+  deleteGroup,
   getGroup,
   joinGroup,
   leaveGroup,
@@ -65,11 +65,11 @@ export default function GroupScreen({ code, leagues }: { code: string; leagues: 
       />
     );
   }
-  if (error && !data) {
+  if (error && (!data || error.status === 404)) {
     return (
       <>
         {back}
-        {error.status === 404 ? <ScreenTitle detail="Pedile a quien te invitó que te mande el enlace de nuevo.">{error.message}</ScreenTitle> : <ErrorBanner message={error.message} onRetry={reload} />}
+        {error.status === 404 ? <ScreenTitle detail="Puede que lo hayan eliminado, o que el enlace esté incompleto. Si te invitaron, pedí que te lo manden de nuevo.">{error.message}</ScreenTitle> : <ErrorBanner message={error.message} onRetry={reload} />}
       </>
     );
   }
@@ -125,7 +125,7 @@ function Invitation({ code, leagues, named, onJoined }: { code: string; leagues:
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (error?.status === 404) return <ScreenTitle detail="Pedile a quien te invitó que te mande el enlace de nuevo.">{error.message}</ScreenTitle>;
+  if (error?.status === 404) return <ScreenTitle detail="Puede que lo hayan eliminado, o que el enlace esté incompleto. Si te invitaron, pedí que te lo manden de nuevo.">{error.message}</ScreenTitle>;
   if (error) return <ErrorBanner message={error.message} onRetry={reload} />;
   if (!data) return <TeamsSkeleton />;
 
@@ -326,26 +326,41 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "semana", label: "Últimos 7 días" },
 ];
 
+type Action = { kind: "salir" } | { kind: "eliminar" } | { kind: "sacar"; id: number; name: string };
+
 function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => void }) {
   const [period, setPeriod] = useState<Period>("general");
-  const [asking, setAsking] = useState<StandingRow | null>(null);
+  const [asking, setAsking] = useState<Action | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const body = useRef<HTMLTableSectionElement>(null);
   const rows = data.standings[period];
   useFlip(body, period + rows.map((r) => r.id).join());
   const isOwner = data.group.ownerId === data.me.id;
 
-  const remove = async () => {
-    if (!asking) return;
+  // Con el modelo son dos filas: el grupo sin nadie más se borra al salir, así que solo se ofrece eliminarlo.
+  const alone = data.standings.general.length === 2;
+
+  const ask = (action: Action | null) => {
+    setError("");
+    setAsking(action);
+  };
+  const confirm = async () => {
+    if (!asking || busy) return;
+    setBusy(true);
     try {
-      await leaveGroup(data.group.code, asking.id as number);
-      if (asking.id === data.me.id) navigate({ screen: "grupos" });
-      else onChanged();
+      if (asking.kind === "eliminar") await deleteGroup(data.group.code);
+      else await leaveGroup(data.group.code, asking.kind === "salir" ? data.me.id : asking.id);
+      if (asking.kind !== "sacar") return navigate({ screen: "grupos" }, { replace: true });
+      onChanged();
       setAsking(null);
     } catch (err) {
       setError((err as Error).message);
     }
+    setBusy(false);
   };
+  const copy = asking && confirmation(asking, data.group.name, isOwner);
+  const link = "h-11 text-sm text-suave underline underline-offset-4 hover:text-tinta";
 
   return (
     <section aria-label="Tabla de posiciones" className="max-w-3xl">
@@ -366,10 +381,11 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
               <td className="py-3">
                 <span className={`[overflow-wrap:anywhere] ${r.id === data.me.id ? "font-bold" : ""}`}>{r.name}</span>
                 {r.id === data.me.id && <span className="text-suave"> (vos)</span>}
+                {r.id === "modelo" && <span className="block text-sm text-suave">Las predicciones de PrediGol</span>}
                 <span className="block text-sm text-suave">
                   {r.played} {r.played === 1 ? "partido" : "partidos"}
                   {isOwner && r.id !== "modelo" && r.id !== data.me.id && (
-                    <button onClick={() => setAsking(r)} aria-label={`Sacar a ${r.name} del grupo`} className="ml-3 underline underline-offset-4 hover:text-tinta">
+                    <button onClick={() => ask({ kind: "sacar", id: r.id as number, name: r.name })} aria-label={`Sacar a ${r.name} del grupo`} className="ml-3 underline underline-offset-4 hover:text-tinta">
                       Sacar
                     </button>
                   )}
@@ -385,29 +401,58 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
         Cuentan los partidos que empiezan después de crear el grupo, con el resultado de los 90 minutos. A igual puntaje,
         gana quien tiene más exactos.
       </p>
-      {asking ? (
-        <div className="mt-6 rounded-lg bg-panel p-4 sm:p-6">
-          <p className="font-semibold">
-            {asking.id === data.me.id ? "¿Salir del grupo?" : `¿Sacar a ${asking.name} del grupo?`}
-          </p>
-          <p className="mt-1 text-suave">Puede volver a entrar con la invitación, y conserva sus pronósticos.</p>
+      {copy ? (
+        <div role="group" aria-label={copy.title} className="desplegar mt-6 rounded-lg bg-panel p-4 sm:p-6">
+          <p className="font-semibold [overflow-wrap:anywhere]">{copy.title}</p>
+          <p className="mt-1 max-w-prose text-suave">{copy.detail}</p>
           <FormError>{error}</FormError>
-          <div className="mt-4 flex gap-2">
-            <button onClick={remove} className={primaryButton}>
-              {asking.id === data.me.id ? "Salir del grupo" : `Sacar a ${asking.name}`}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button onClick={confirm} disabled={busy} className={primaryButton}>
+              {copy.button}
             </button>
-            <button onClick={() => setAsking(null)} className="h-12 px-4 font-semibold">
+            <button onClick={() => ask(null)} className="h-12 px-4 font-semibold">
               Cancelar
             </button>
           </div>
         </div>
       ) : (
-        <button onClick={() => setAsking(rows.find((r) => r.id === data.me.id)!)} className="mt-6 h-11 text-sm text-suave underline underline-offset-4 hover:text-tinta">
-          Salir del grupo
-        </button>
+        <div className="mt-6 flex flex-wrap gap-x-6">
+          {!(isOwner && alone) && (
+            <button onClick={() => ask({ kind: "salir" })} className={link}>
+              Salir del grupo
+            </button>
+          )}
+          {isOwner && (
+            <button onClick={() => ask({ kind: "eliminar" })} className={link}>
+              Eliminar grupo
+            </button>
+          )}
+        </div>
       )}
     </section>
   );
+}
+
+function confirmation(action: Action, group: string, isOwner: boolean) {
+  if (action.kind === "eliminar") {
+    return {
+      title: `¿Eliminar ${group}?`,
+      detail: "Se borra para todos los participantes, junto con su tabla, y la invitación deja de funcionar. No se puede deshacer. Cada uno conserva sus pronósticos para sus otros grupos.",
+      button: "Eliminar grupo",
+    };
+  }
+  if (action.kind === "sacar") {
+    return {
+      title: `¿Sacar a ${action.name} del grupo?`,
+      detail: "Puede volver a entrar con la invitación, y conserva sus pronósticos.",
+      button: `Sacar a ${action.name}`,
+    };
+  }
+  return {
+    title: "¿Salir del grupo?",
+    detail: `El grupo sigue para los demás${isOwner ? ", y pasa a administrarlo quien lleve más tiempo en él" : ""}. Podés volver a entrar con la invitación, y conservás tus pronósticos.`,
+    button: "Salir del grupo",
+  };
 }
 
 function Played({ matches, me }: { matches: StartedMatch[]; me: number }) {

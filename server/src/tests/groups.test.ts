@@ -131,6 +131,22 @@ async function main() {
   assert((await call("DELETE", "/me", beto)).status === 200 && (await call("GET", "/me", beto)).status === 401, "se puede borrar todo lo propio");
   assert((await call("GET", `/groups/${code}/preview`)).status === 404, "un grupo sin nadie se borra");
 
+  // --- Eliminar ---
+  const caro = (await call("POST", "/groups", undefined, { name: "Para borrar", leagues: ["premier-league"], playerName: "Caro" }, "7.7.7.7")).body;
+  const dani = (await call("POST", `/groups/${caro.code}/join`, undefined, { playerName: "Dani" }, "7.7.7.7")).body;
+  await save(dani.token, second.id, 2, 2);
+  const picksBefore = (await db.query("SELECT 1 FROM picks")).rows.length;
+  assert((await call("DELETE", `/groups/${caro.code}`)).status === 401, "sin identificarse no se puede eliminar un grupo");
+  assert((await call("DELETE", `/groups/${caro.code}`, dani.token)).status === 403, "un participante no puede eliminar el grupo");
+  assert((await call("GET", `/groups/${caro.code}`, dani.token)).status === 200, "y el grupo sigue");
+  const eva = (await call("POST", `/groups/${caro.code}/join`, undefined, { playerName: "Eva" }, "7.7.7.7")).body;
+  const evaId = (await call("GET", "/me", eva.token)).body.player.id;
+  assert((await call("DELETE", `/groups/${caro.code}/members/${evaId}`, eva.token)).status === 200 && (await call("GET", "/me", eva.token)).body.groups.length === 0, "un participante puede salir por su cuenta");
+  assert((await call("GET", `/groups/${caro.code}/preview`)).body.members === 2, "sin afectar a los demás del grupo");
+  assert((await call("DELETE", `/groups/${caro.code}`, caro.token)).status === 200, "quien lo creó puede eliminarlo aunque haya otros");
+  assert((await call("GET", `/groups/${caro.code}`, dani.token)).status === 404 && (await call("GET", "/me", dani.token)).body.groups.length === 0, "y desaparece para todos");
+  assert(picksBefore > 0 && (await db.query("SELECT 1 FROM picks")).rows.length === picksBefore, "pero cada uno conserva sus pronósticos");
+
   // --- Abuso ---
   let last = 0;
   for (let i = 0; i < 12; i++) last = (await call("POST", "/groups", undefined, {}, "9.9.9.9")).status;
