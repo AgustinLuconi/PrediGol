@@ -9,7 +9,7 @@ import { Outcome, buildScoreMatrix, mostLikelyScore, outcomeProbabilities } from
 const STEPS = [
   {
     title: "Mide a cada equipo",
-    text: "Mira cuántos goles anota y recibe, por separado de local y de visitante, y los compara con el promedio de la competición. Con pocos partidos jugados, se apoya más en ese promedio.",
+    text: "Mira cuántos goles anota y recibe, por separado de local y de visitante, y los compara con el promedio de la competición. Con pocos partidos jugados, se apoya más en ese promedio. En la Champions también mira lo que cada equipo hizo en su liga, según el nivel de esa liga.",
   },
   {
     title: "Estima los goles del partido",

@@ -30,6 +30,15 @@ export interface Team {
 
 export type MatchResult = "W" | "D" | "L";
 
+/** Fuerza de partida de un equipo, relativa al promedio de la competición (1 = promedio). */
+export interface TeamPrior {
+  attack: number;
+  /** Goles recibidos: más bajo es mejor. */
+  defense: number;
+  /** Partidos en los que se apoya. */
+  matches: number;
+}
+
 export interface TeamStats {
   teamId: number;
   teamName: string;
@@ -41,6 +50,8 @@ export interface TeamStats {
   goalsScoredAway: number;
   goalsConcededAway: number;
   form: MatchResult[];
+  /** Solo en copas: lo que el equipo hizo en su liga. */
+  prior?: TeamPrior;
 }
 
 export interface LeagueAverages {

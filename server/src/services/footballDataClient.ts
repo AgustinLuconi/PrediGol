@@ -1,6 +1,7 @@
 import axios from "axios";
 import { Fixture, PlayedMatch, Team } from "../types";
 import { getOrFetch } from "./cache";
+import { DomesticLeague, LeagueKey } from "./domesticForm";
 import { SeasonData } from "./openFootballClient";
 import { displayName } from "./teamNames";
 
@@ -25,6 +26,19 @@ const CODES: Record<string, string> = {
   "champions-league": "CL",
   mundial: "WC",
 };
+
+/** Ligas del plan gratuito que aportan equipos a la Champions. */
+const DOMESTIC: Record<LeagueKey, string> = {
+  ENG: "PL",
+  ESP: "PD",
+  ITA: "SA",
+  GER: "BL1",
+  FRA: "FL1",
+  POR: "PPL",
+  NED: "DED",
+};
+
+const CACHE_TTL_MS = (Number(process.env.CACHE_TTL_MINUTES) || 30) * 60 * 1000;
 
 const apiKey = () => process.env.FOOTBALL_DATA_KEY?.trim();
 export const isFootballDataAvailable = () => Boolean(apiKey());
@@ -133,19 +147,55 @@ export function parseMatches(slug: string, current: ApiMatch[], previous: ApiMat
   return { teams: [...teams.values()], fixtures: fixtures.sort(byDate), played: played.sort(byDate) };
 }
 
+/** Temporada actual, más la anterior si la actual recién empieza. */
+async function fetchSeasons(code: string): Promise<{ current: ApiMatch[]; previous: ApiMatch[] }> {
+  // La clave es por liga: la Champions y la pantalla de esa liga comparten el mismo pedido.
+  const current = await getOrFetch(`football-data-current:${code}`, CACHE_TTL_MS, () => fetchMatches(code));
+  const startYear = Number(current[0]?.season?.startDate?.slice(0, 4));
+  const isEarly = current.filter((m) => m.status === "FINISHED").length < EARLY_SEASON_MATCHES;
+  if (!startYear || code === CODES.mundial || !isEarly) return { current, previous: [] };
+  // La temporada anterior no cambia: alcanza con pedirla una vez por día. Si falla, se sigue sin ella.
+  const previous = await getOrFetch(`football-data-previous:${code}:${startYear}`, DAY_MS, () =>
+    fetchMatches(code, startYear - 1)
+  ).catch(() => []);
+  return { current, previous };
+}
+
+/**
+ * Partidos de las ligas de los participantes. Si falta alguna devuelve
+ * undefined: sus equipos pasarían por equipos de ligas menores y la predicción
+ * saldría peor que sin este dato.
+ */
+async function fetchDomestic(cupTeams: Team[], now: Date): Promise<DomesticLeague[] | undefined> {
+  try {
+    const leagues = await Promise.all(
+      (Object.keys(DOMESTIC) as LeagueKey[]).map(async (key) => {
+        const { current, previous } = await fetchSeasons(DOMESTIC[key]);
+        return { key, played: parseMatches(key, current, previous, now).played };
+      })
+    );
+    const known = new Set(leagues.flatMap((l) => l.played.flatMap((m) => [m.homeTeam.id, m.awayTeam.id])));
+    const matched = cupTeams.filter((t) => known.has(t.id)).length;
+    // Más de la mitad de los participantes viene de estas ligas; si no aparecen, los ids no coinciden.
+    if (leagues.some((l) => l.played.length === 0) || matched < cupTeams.length / 3) {
+      console.warn(`[football-data] Champions sin datos de ligas: ${matched} de ${cupTeams.length} equipos encontrados`);
+      return undefined;
+    }
+    return leagues;
+  } catch (err) {
+    console.warn(`[football-data] Champions sin datos de ligas: ${(err as Error).message}`);
+    return undefined;
+  }
+}
+
 /** null si no hay clave o el plan gratuito no cubre la competición. */
 export async function fetchFootballData(slug: string, now = new Date()): Promise<SeasonData | null> {
   const code = CODES[slug];
   if (!code || !isFootballDataAvailable()) return null;
 
-  const current = await fetchMatches(code);
-  let previous: ApiMatch[] = [];
-  const startYear = Number(current[0]?.season?.startDate?.slice(0, 4));
-  if (startYear && slug !== "mundial" && current.filter((m) => m.status === "FINISHED").length < EARLY_SEASON_MATCHES) {
-    // La temporada anterior no cambia: alcanza con pedirla una vez por día. Si falla, se sigue sin ella.
-    previous = await getOrFetch(`football-data-previous:${code}:${startYear}`, DAY_MS, () => fetchMatches(code, startYear - 1)).catch(
-      () => []
-    );
-  }
-  return current.length > 0 ? parseMatches(slug, current, previous, now) : null;
+  const { current, previous } = await fetchSeasons(code);
+  if (current.length === 0) return null;
+  const season = parseMatches(slug, current, previous, now);
+  if (slug === "champions-league") season.domestic = await fetchDomestic(season.teams, now);
+  return season;
 }

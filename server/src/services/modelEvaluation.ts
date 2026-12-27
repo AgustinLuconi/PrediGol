@@ -1,4 +1,5 @@
 import { DataSource, MatchEvaluation, ModelAccuracy, Outcome, PlayedMatch, TeamStats } from "../types";
+import { DomesticLeague, withDomesticForm } from "./domesticForm";
 import { datasetFromMatches } from "./historicalDataProvider";
 import { predictMatch } from "./predictionEngine";
 
@@ -18,7 +19,13 @@ const matchesOf = (s?: TeamStats) => (s ? s.form.length : 0);
  * día anterior, y compara con lo que pasó. `minPrevious` (hasta 5) evita juzgar
  * predicciones de equipos sin antecedentes.
  */
-export function evaluateModel(slug: string, played: PlayedMatch[], source: DataSource, minPrevious: number): MatchEvaluation[] {
+export function evaluateModel(
+  slug: string,
+  played: PlayedMatch[],
+  source: DataSource,
+  minPrevious: number,
+  domestic?: DomesticLeague[]
+): MatchEvaluation[] {
   const evaluations: MatchEvaluation[] = [];
   let start = 0;
   while (start < played.length) {
@@ -26,8 +33,11 @@ export function evaluateModel(slug: string, played: PlayedMatch[], source: DataS
     let end = start;
     while (end < played.length && played[end].date.slice(0, 10) === day) end++;
 
-    const known = datasetFromMatches(slug, played.slice(0, start), Date.parse(day));
-    for (const match of played.slice(start, end)) {
+    const now = Date.parse(day);
+    const today = played.slice(start, end);
+    let known = datasetFromMatches(slug, played.slice(0, start), now);
+    if (domestic) known = withDomesticForm(known, today.flatMap((m) => [m.homeTeam, m.awayTeam]), domestic, now);
+    for (const match of today) {
       const home = known.statsByTeamId.get(match.homeTeam.id);
       const away = known.statsByTeamId.get(match.awayTeam.id);
       if (!home || !away || Math.min(matchesOf(home), matchesOf(away)) < minPrevious) {
