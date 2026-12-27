@@ -66,6 +66,9 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
   pese más que el de hace dos o tres temporadas.
 - **Evaluación del modelo** (`src/services/modelEvaluation.ts`): predice cada partido jugado solo con lo
   que se sabía antes y mide cuánto acierta.
+- **Champions con datos de liga** (`src/services/domesticForm.ts`): con football-data.org, cada equipo parte
+  de lo que hizo en su liga, ajustado por el nivel de esa liga. Usa siete ligas (Inglaterra, España, Italia,
+  Alemania, Francia, Portugal y Países Bajos), con un pedido por liga a la API.
 - **Corrección por poca muestra**: la fuerza de cada equipo se acerca al promedio de la competición
   cuando tiene pocos partidos, para no dar predicciones demasiado seguras.
 - Cache en memoria con TTL configurable para no exceder límites de la API externa.
@@ -110,7 +113,7 @@ se usa solo para los datos; botones, pestañas y selección usan tinta.
 
 ## Requisitos
 
-- Node.js >= 22.5 (el backend usa el módulo nativo `node:sqlite` para el historial de partidos)
+- Node.js >= 22.12 (el backend usa el módulo nativo `node:sqlite` para el historial de partidos)
 
 ## Instalación
 

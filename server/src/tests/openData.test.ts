@@ -1,3 +1,5 @@
+import { domesticPriors, withDomesticForm } from "../services/domesticForm";
+import { datasetFromMatches } from "../services/historicalDataProvider";
 import { ApiMatch, parseMatches } from "../services/footballDataClient";
 import { evaluateModel, summarize } from "../services/modelEvaluation";
 import { kickoff, parseSeasons } from "../services/openFootballClient";
@@ -123,5 +125,42 @@ assert(
 const accuracy = summarize(evaluations)!;
 assert(accuracy.bins.reduce((s, b) => s + b.total, 0) === accuracy.total, "los rangos suman el total");
 assert(summarize([]) === null, "sin partidos no hay aciertos que informar");
+
+// --- Champions con datos de la liga propia ---
+const game = (id: number, day: number, home: number, away: number, hg: number, ag: number): PlayedMatch => ({
+  id,
+  date: new Date(Date.UTC(2026, 0, day)).toISOString(),
+  homeTeam: t(home),
+  awayTeam: t(away),
+  homeGoals: hg,
+  awayGoals: ag,
+});
+// El equipo 1 domina al 2 en Inglaterra; el 3 domina al 4, con los mismos resultados, en Países Bajos.
+const domestic = [
+  { key: "ENG" as const, played: Array.from({ length: 20 }, (_, i) => game(i, 1 + i, 1, 2, 3, 0)) },
+  { key: "NED" as const, played: Array.from({ length: 20 }, (_, i) => game(100 + i, 1 + i, 3, 4, 3, 0)) },
+];
+const later = Date.UTC(2026, 1, 1);
+const cup = withDomesticForm(datasetFromMatches("cl", [], later), [t(1), t(2), t(3), t(9)], domestic, later);
+const cupWin = (home: number, away: number) =>
+  predictMatch(
+    { ...fixture, homeTeam: t(home), awayTeam: t(away) },
+    cup.statsByTeamId.get(home)!,
+    cup.statsByTeamId.get(away)!,
+    cup.averages,
+    "football-data"
+  );
+assert(cupWin(1, 2).probabilities.homeWin > cupWin(2, 1).probabilities.homeWin, "favorece al mejor de la liga");
+assert(cupWin(1, 3).probabilities.homeWin > cupWin(3, 1).probabilities.homeWin, "pesa el nivel de la liga");
+assert(cupWin(1, 9).probabilities.homeWin > 0.6, "predice contra un equipo de una liga sin datos");
+assert(cupWin(1, 3).confidence === "alta" && cupWin(9, 9).confidence === "baja", "la confianza cuenta los partidos de liga");
+assert(domesticPriors(domestic, Date.UTC(2026, 0, 1)).size === 0, "no usa partidos de liga posteriores a la fecha");
+const leak = [{ key: "ENG" as const, played: [...domestic[0].played, game(50, 60, 2, 1, 9, 0)] }];
+const cupMatch = [game(200, 40, 1, 2, 1, 1), game(201, 45, 2, 1, 0, 0)];
+assert(
+  JSON.stringify(evaluateModel("cl", cupMatch, "football-data", 1, leak)) ===
+    JSON.stringify(evaluateModel("cl", cupMatch, "football-data", 1, [domestic[0]])),
+  "un partido de liga futuro no cambia la evaluación"
+);
 
 console.log("\nPruebas de datos abiertos finalizadas.");

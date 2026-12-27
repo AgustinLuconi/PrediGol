@@ -1,6 +1,7 @@
 import { getLeagueBySlug } from "../config/leagues";
 import { DataSource, Fixture, LeagueAverages, MatchEvaluation, PlayedMatch, Team, TeamStats } from "../types";
 import { fetchLeagueStandingsStats, fetchUpcomingFixtures, isLiveModeAvailable } from "./apiFootballClient";
+import { DomesticLeague, withDomesticForm } from "./domesticForm";
 import { fetchFootballData } from "./footballDataClient";
 import { computeHistoricalDataset, datasetFromMatches, hasSufficientHistoricalData } from "./historicalDataProvider";
 import { evaluateModel } from "./modelEvaluation";
@@ -26,6 +27,8 @@ export interface LeagueDataset {
   played?: PlayedMatch[];
   /** Fecha del último resultado cargado. */
   resultsUntil?: string;
+  /** En copas europeas: partidos de las ligas de los participantes. */
+  domestic?: DomesticLeague[];
 }
 
 let liveModeWarned = false;
@@ -92,7 +95,10 @@ async function tryLiveDataset(leagueSlug: string): Promise<LeagueDataset | null>
 const MAX_FIXTURES = 20;
 
 function datasetFromSeason(leagueSlug: string, source: DataSource, season: SeasonData): LeagueDataset {
-  const { statsByTeamId, averages, matchesUsed } = datasetFromMatches(leagueSlug, season.played);
+  const now = Date.now();
+  let computed = datasetFromMatches(leagueSlug, season.played, now);
+  if (season.domestic) computed = withDomesticForm(computed, season.teams, season.domestic, now);
+  const { statsByTeamId, averages, matchesUsed } = computed;
   return {
     teams: season.teams,
     fixtures: season.fixtures.slice(0, MAX_FIXTURES),
@@ -101,6 +107,7 @@ function datasetFromSeason(leagueSlug: string, source: DataSource, season: Seaso
     source,
     historicalMatchesUsed: matchesUsed,
     played: season.played,
+    domestic: season.domestic,
     resultsUntil: season.played[season.played.length - 1]?.date,
   };
 }
@@ -129,8 +136,9 @@ export function getEvaluations(leagueSlug: string, dataset: LeagueDataset): Matc
   let evaluations = evaluationCache.get(dataset);
   if (!evaluations) {
     // En una copa los equipos juegan poco: se pide menos historia previa.
-    const minPrevious = getLeagueBySlug(leagueSlug)?.tier === "liga" ? 5 : 3;
-    evaluations = evaluateModel(leagueSlug, dataset.played ?? [], dataset.source, minPrevious);
+    // Con los datos de su liga alcanza un partido.
+    const minPrevious = getLeagueBySlug(leagueSlug)?.tier === "liga" ? 5 : dataset.domestic ? 1 : 3;
+    evaluations = evaluateModel(leagueSlug, dataset.played ?? [], dataset.source, minPrevious, dataset.domestic);
     evaluationCache.set(dataset, evaluations);
   }
   return evaluations;

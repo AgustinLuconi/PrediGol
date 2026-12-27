@@ -19,6 +19,6 @@
     "ingest": "npm run ingest --workspace=server --"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=22.12.0"
   }
 }

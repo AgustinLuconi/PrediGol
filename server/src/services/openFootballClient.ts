@@ -1,5 +1,6 @@
 import axios from "axios";
 import { Fixture, PlayedMatch, Team } from "../types";
+import { DomesticLeague } from "./domesticForm";
 import { displayName } from "./teamNames";
 
 /**
@@ -57,6 +58,8 @@ export interface SeasonData {
   fixtures: Fixture[];
   /** Partidos jugados, del más viejo al más reciente. */
   played: PlayedMatch[];
+  /** En copas europeas: partidos de las ligas de los participantes. */
+  domestic?: DomesticLeague[];
 }
 
 /** Id numérico estable a partir de un texto (FNV-1a de 32 bits). */

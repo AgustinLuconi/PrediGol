@@ -39,9 +39,12 @@ function clamp(value: number, min: number, max: number): number {
  */
 const PRIOR_MATCHES = 6;
 
-/** Goles por partido, acercados al promedio de la competición cuando hay poca muestra. */
-function safeRate(goals: number, matches: number, average: number): number {
-  return (goals + PRIOR_MATCHES * average) / (matches + PRIOR_MATCHES);
+/** Con datos de la liga propia el punto de partida es mejor que un promedio, y pesa más. */
+const DOMESTIC_PRIOR_MATCHES = 16;
+
+/** Goles por partido, acercados a `expected` cuando hay poca muestra. */
+function safeRate(goals: number, matches: number, expected: number, weight: number): number {
+  return (goals + weight * expected) / (matches + weight);
 }
 
 /**
@@ -75,10 +78,13 @@ export function computeTeamStrength(
   stats: TeamStats,
   leagueAvg: LeagueAverages
 ): TeamStrength {
-  const homeScored = safeRate(stats.goalsScoredHome, stats.homeMatchesPlayed, leagueAvg.avgGoalsHome);
-  const homeConceded = safeRate(stats.goalsConcededHome, stats.homeMatchesPlayed, leagueAvg.avgGoalsAway);
-  const awayScored = safeRate(stats.goalsScoredAway, stats.awayMatchesPlayed, leagueAvg.avgGoalsAway);
-  const awayConceded = safeRate(stats.goalsConcededAway, stats.awayMatchesPlayed, leagueAvg.avgGoalsHome);
+  const { attack, defense } = stats.prior ?? { attack: 1, defense: 1 };
+  const weight = stats.prior ? DOMESTIC_PRIOR_MATCHES : PRIOR_MATCHES;
+  const { avgGoalsHome, avgGoalsAway } = leagueAvg;
+  const homeScored = safeRate(stats.goalsScoredHome, stats.homeMatchesPlayed, avgGoalsHome * attack, weight);
+  const homeConceded = safeRate(stats.goalsConcededHome, stats.homeMatchesPlayed, avgGoalsAway * defense, weight);
+  const awayScored = safeRate(stats.goalsScoredAway, stats.awayMatchesPlayed, avgGoalsAway * attack, weight);
+  const awayConceded = safeRate(stats.goalsConcededAway, stats.awayMatchesPlayed, avgGoalsHome * defense, weight);
 
   return {
     attackHome: homeScored / leagueAvg.avgGoalsHome,
@@ -103,8 +109,8 @@ function buildScoreMatrix(homeLambda: number, awayLambda: number): number[][] {
 }
 
 function confidenceFromSampleSize(homeStats: TeamStats, awayStats: TeamStats): "baja" | "media" | "alta" {
-  const totalMatches =
-    homeStats.homeMatchesPlayed + homeStats.awayMatchesPlayed + awayStats.homeMatchesPlayed + awayStats.awayMatchesPlayed;
+  const sample = (s: TeamStats) => s.homeMatchesPlayed + s.awayMatchesPlayed + (s.prior?.matches ?? 0);
+  const totalMatches = sample(homeStats) + sample(awayStats);
   if (totalMatches < 10) return "baja";
   if (totalMatches < 30) return "media";
   return "alta";
