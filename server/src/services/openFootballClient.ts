@@ -34,6 +34,9 @@ const OPEN_LEAGUES: Record<string, OpenLeague> = {
   "serie-a": european("it.1", "Europe/Rome"),
   bundesliga: european("de.1", "Europe/Berlin"),
   "ligue-1": european("fr.1", "Europe/Paris"),
+  eredivisie: european("nl.1", "Europe/Amsterdam"),
+  "primeira-liga": european("pt.1", "Europe/Lisbon"),
+  championship: european("en.2", "Europe/London"),
   brasileirao: {
     files: (now) => [0, 1].map((back) => `football.json/master/${now.getUTCFullYear() - back}/br.1.json`),
     timeZone: "America/Sao_Paulo",
@@ -60,6 +63,8 @@ export interface SeasonData {
   fixtures: Fixture[];
   /** Partidos jugados, del más viejo al más reciente. */
   played: PlayedMatch[];
+  /** Solo la temporada actual y sin repechajes: lo que cuenta para la tabla. */
+  regular: { teams: Team[]; played: PlayedMatch[] };
   /** En copas europeas: partidos de las ligas de los participantes. */
   domestic?: DomesticLeague[];
 }
@@ -126,6 +131,7 @@ export function parseSeasons(slug: string, seasons: OpenMatch[][], timeZone: str
   };
   const teams = new Map<number, Team>();
   const fixtures: Fixture[] = [];
+  const regular: PlayedMatch[] = [];
   const played: PlayedMatch[] = [];
 
   seasons.forEach((matches, back) => {
@@ -144,7 +150,7 @@ export function parseSeasons(slug: string, seasons: OpenMatch[][], timeZone: str
         teams.set(away.id, away);
       }
       if (ft) {
-        played.push({
+        const match: PlayedMatch = {
           id,
           date: iso,
           round: roundName(m.round),
@@ -153,7 +159,9 @@ export function parseSeasons(slug: string, seasons: OpenMatch[][], timeZone: str
           homeGoals: ft[0],
           awayGoals: ft[1],
           extra: extraTime(m.score!),
-        });
+        };
+        played.push(match);
+        if (back === 0) regular.push(match);
       } else if (back === 0 && Date.parse(iso) > now.getTime()) {
         fixtures.push({ id, leagueSlug: slug, date: iso, homeTeam: home, awayTeam: away, round: roundName(m.round), venue: m.ground, timeTbd });
       }
@@ -161,7 +169,13 @@ export function parseSeasons(slug: string, seasons: OpenMatch[][], timeZone: str
   });
 
   const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date);
-  return { teams: [...teams.values()], fixtures: fixtures.sort(byDate), played: played.sort(byDate) };
+  const current = [...teams.values()];
+  return {
+    teams: current,
+    fixtures: fixtures.sort(byDate),
+    played: played.sort(byDate),
+    regular: { teams: current, played: regular.sort(byDate) },
+  };
 }
 
 /** null si openfootball no cubre la competición. */

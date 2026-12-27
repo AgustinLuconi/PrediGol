@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { getLeagueBySlug } from "../config/leagues";
-import { availableLeagues, getEvaluations, getFixtureWithTeams, getLeagueDataset } from "../services/dataProvider";
+import { availableLeagues, getEvaluations, getFixtureWithTeams, getLeagueDataset, getStandings } from "../services/dataProvider";
 import { summarize } from "../services/modelEvaluation";
 import { predictMatch } from "../services/predictionEngine";
 import { buildPreview } from "../services/preview";
@@ -40,6 +40,20 @@ apiRouter.get("/leagues/:slug/teams", async (req, res, next) => {
     }));
     res.json({ league, source: dataset.source, historicalMatchesUsed: dataset.historicalMatchesUsed,
       resultsUntil: dataset.resultsUntil, teams });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Tabla de posiciones y chances de terminar en cada zona. */
+apiRouter.get("/leagues/:slug/standings", async (req, res, next) => {
+  try {
+    const league = getLeagueBySlug(req.params.slug);
+    if (!league) return res.status(404).json({ error: `Liga "${req.params.slug}" no encontrada` });
+    const dataset = await getLeagueDataset(league.slug);
+    const standings = await getStandings(league.slug, dataset);
+    if (!standings) return res.status(404).json({ error: `No hay tabla de ${league.name}` });
+    res.json({ source: dataset.source, resultsUntil: dataset.resultsUntil, ...standings });
   } catch (err) {
     next(err);
   }

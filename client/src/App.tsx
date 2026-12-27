@@ -85,7 +85,8 @@ export default function App() {
               . También se usan datos abiertos de{" "}
               <a href="https://github.com/openfootball" className="underline underline-offset-4 hover:text-tinta">
                 openfootball
-              </a>
+              </a>{" "}
+              y{" "}
               <a href="https://github.com/olbauday/FPL-Core-Insights" className="underline underline-offset-4 hover:text-tinta">
                 FPL Core Insights (ocasiones y bajas de la Premier)
               </a>

@@ -76,7 +76,7 @@ async function main() {
 
   const { leagues } = (await (await get("/api/leagues")).json()) as { leagues: { slug: string }[] };
   const slugs = leagues.map((l) => l.slug);
-  assert(slugs.includes("champions-league") && slugs.length === 8, "ofrece las competiciones con datos reales");
+  assert(slugs.includes("champions-league") && slugs.length === 11, "ofrece las competiciones con datos reales");
   assert(!slugs.includes("liga-profesional-argentina") && !slugs.includes("libertadores"), "oculta las que solo tienen ejemplos");
   const hidden = await get("/api/leagues/libertadores/predictions");
   assert(hidden.status === 503 && !(await hidden.text()).includes("demo"), "nunca responde con datos inventados");

@@ -2,10 +2,11 @@ import { LEAGUES, getLeagueBySlug } from "../config/leagues";
 import { DataSource, Fixture, LeagueAverages, MatchEvaluation, PlayedMatch, Team, TeamStats } from "../types";
 import { fetchLeagueStandingsStats, fetchUpcomingFixtures, isLiveModeAvailable } from "./apiFootballClient";
 import { DomesticLeague, withDomesticForm } from "./domesticForm";
-import { coversFootballData, fetchFootballData } from "./footballDataClient";
+import { coversFootballData, fetchFootballData, fetchPointAdjustments } from "./footballDataClient";
 import { computeHistoricalDataset, datasetFromMatches, hasSufficientHistoricalData } from "./historicalDataProvider";
 import { evaluateModel } from "./modelEvaluation";
 import { SeasonData, coversOpenFootball, fetchOpenFootball } from "./openFootballClient";
+import { Standings, buildStandings, hasStandings } from "./standings";
 import { NEWCOMER } from "./teamStrength";
 import { withXg } from "./premierExtras";
 import { getOrFetch } from "./cache";
@@ -31,6 +32,8 @@ export interface LeagueDataset {
   resultsUntil?: string;
   /** En copas europeas: partidos de las ligas de los participantes. */
   domestic?: DomesticLeague[];
+  /** Equipos y partidos que cuentan para la tabla. */
+  regular?: SeasonData["regular"];
 }
 
 let liveModeWarned = false;
@@ -129,6 +132,7 @@ function datasetFromSeason(leagueSlug: string, source: DataSource, season: Seaso
     historicalMatchesUsed: matchesUsed,
     played: season.played,
     domestic: season.domestic,
+    regular: season.regular,
     resultsUntil: season.played[season.played.length - 1]?.date,
   };
 }
@@ -179,6 +183,34 @@ export function getEvaluations(leagueSlug: string, dataset: LeagueDataset): Matc
     evaluationCache.set(dataset, evaluations);
   }
   return evaluations;
+}
+
+const standingsCache = new WeakMap<LeagueDataset, { adjusted: boolean; standings: Standings | null }>();
+/** La tabla no espera más que esto por las sanciones: si tardan, entran en la próxima consulta. */
+const ADJUSTMENTS_WAIT_MS = 4000;
+
+/** Tabla y proyección; null si la competición no se juega todos contra todos o faltan datos. */
+export async function getStandings(leagueSlug: string, dataset: LeagueDataset): Promise<Standings | null> {
+  if (!hasStandings(leagueSlug) || !dataset.regular) return null;
+  const known = standingsCache.get(dataset);
+  if (known?.adjusted) return known.standings;
+
+  const late = new Promise<null>((resolve) => setTimeout(resolve, ADJUSTMENTS_WAIT_MS, null).unref());
+  const adjustments =
+    dataset.source === "football-data" ? await Promise.race([fetchPointAdjustments(leagueSlug), late]) : null;
+  if (known && !adjustments) return known.standings;
+
+  const { teams, played } = dataset.regular;
+  const standings = buildStandings({
+    leagueSlug,
+    teams,
+    played,
+    statsByTeamId: dataset.statsByTeamId,
+    averages: dataset.averages,
+    adjustments: adjustments ?? undefined,
+  });
+  standingsCache.set(dataset, { adjusted: Boolean(adjustments), standings });
+  return standings;
 }
 
 /** Los datos de ejemplo no se mezclan con los reales: hay que pedirlos con SHOW_DEMO=true. */
