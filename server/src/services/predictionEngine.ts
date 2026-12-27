@@ -116,6 +116,25 @@ function confidenceFromSampleSize(homeStats: TeamStats, awayStats: TeamStats): "
   return "alta";
 }
 
+/**
+ * Marcador que más puntos espera en el Prode (3 por el exacto, 1 por el
+ * resultado). No siempre es el más probable: con un local favorito, un 1-1
+ * puede ser el marcador más repetido y aun así convenir el 1-0.
+ */
+export function bestScorePick(homeExpectedGoals: number, awayExpectedGoals: number): { home: number; away: number } {
+  const matrix = buildScoreMatrix(homeExpectedGoals, awayExpectedGoals);
+  const outcome = [0, 0, 0];
+  matrix.forEach((row, h) => row.forEach((p, a) => (outcome[Math.sign(h - a) + 1] += p)));
+  let best = { home: 0, away: 0, value: -1 };
+  matrix.forEach((row, home) =>
+    row.forEach((p, away) => {
+      const value = 2 * p + outcome[Math.sign(home - away) + 1];
+      if (value > best.value) best = { home, away, value };
+    })
+  );
+  return { home: best.home, away: best.away };
+}
+
 export function predictMatch(
   fixture: Fixture,
   homeStats: TeamStats,

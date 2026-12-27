@@ -38,6 +38,17 @@ export function mostLikelyScore(matrix: number[][]) {
   return best;
 }
 
+/** Marcador más probable entre los que dan ese resultado. */
+export function likelyScoreFor(matrix: number[][], outcome: Outcome): { home: number; away: number } {
+  let best = { home: 0, away: 0, p: -1 };
+  matrix.forEach((row, home) =>
+    row.forEach((p, away) => {
+      if (outcomeOf(home, away) === outcome && p > best.p) best = { home, away, p };
+    })
+  );
+  return { home: best.home, away: best.away };
+}
+
 /** Sortea un marcador respetando la probabilidad de cada uno. */
 export function drawScore(matrix: number[][]): [number, number] {
   let r = Math.random();

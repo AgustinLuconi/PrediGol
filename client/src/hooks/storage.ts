@@ -70,3 +70,10 @@ export function setPicks(entries: { match: MatchPrediction; outcome: Outcome | n
   }
   picks.set(next);
 }
+
+const identity = createStore<string>("predigol-jugador", "", (v) => typeof v === "string" && /^[\w-]{20,100}$/.test(v));
+
+/** Enlace personal del Prode con amigos: es lo único que identifica a cada jugador. */
+export const useToken = identity.use;
+export const getToken = identity.get;
+export const setToken = identity.set;

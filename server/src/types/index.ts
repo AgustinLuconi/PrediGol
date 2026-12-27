@@ -90,6 +90,8 @@ export interface MatchEvaluation {
   match: PlayedMatch;
   probabilities?: { homeWin: number; draw: number; awayWin: number };
   pick?: Outcome;
+  /** Marcador con el que el modelo juega el Prode. */
+  best?: { home: number; away: number };
   hit?: boolean;
 }
 

@@ -1,0 +1,95 @@
+import { getToken } from "../hooks/storage";
+
+export interface Score {
+  home: number;
+  away: number;
+}
+
+export interface GroupSummary {
+  code: string;
+  name: string;
+  leagues: string[];
+  members: number;
+}
+
+export interface Player {
+  id: number;
+  name: string;
+}
+
+export type ParticipantId = number | "modelo";
+
+export interface StandingRow {
+  id: ParticipantId;
+  name: string;
+  points: number;
+  exact: number;
+  played: number;
+  position: number;
+}
+
+interface GroupMatch {
+  id: number;
+  league: string;
+  date: string;
+  timeTbd: boolean;
+  home: string;
+  away: string;
+  model: Score | null;
+}
+
+export interface UpcomingMatch extends GroupMatch {
+  pick: Score | null;
+  picked: number;
+}
+
+export interface StartedMatch extends GroupMatch {
+  result: Score | null;
+  picks: { id: ParticipantId; name: string; pick: Score | null; points: number | null }[];
+}
+
+export type Period = "general" | "semana";
+
+export interface GroupDetail {
+  group: { code: string; name: string; leagues: string[]; ownerId: number };
+  me: Player;
+  standings: Record<Period, StandingRow[]>;
+  upcoming: UpcomingMatch[];
+  started: StartedMatch[];
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown, token = getToken()): Promise<T> {
+  const res = await fetch(`/api/prode${path}`, {
+    method,
+    headers: {
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(() => {
+    throw new ApiError(0, "No hubo respuesta del servidor");
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.error || "Algo falló en el servidor");
+  return data as T;
+}
+
+type Joined = { code: string; token?: string };
+
+export const getMe = (token?: string) =>
+  request<{ player: Player; groups: GroupSummary[] }>("GET", "/me", undefined, token);
+export const deleteMe = () => request("DELETE", "/me");
+export const createGroup = (body: { name: string; leagues: string[]; playerName?: string }) =>
+  request<Joined>("POST", "/groups", body);
+export const previewGroup = (code: string) => request<GroupSummary>("GET", `/groups/${code}/preview`);
+export const joinGroup = (code: string, playerName?: string) => request<Joined>("POST", `/groups/${code}/join`, { playerName });
+export const getGroup = (code: string) => request<GroupDetail>("GET", `/groups/${code}`);
+export const leaveGroup = (code: string, memberId: number) => request("DELETE", `/groups/${code}/members/${memberId}`);
+export const savePicks = (picks: { matchId: number; home: number | null; away: number | null }[]) =>
+  request<{ saved: number[] }>("PUT", "/picks", { picks });

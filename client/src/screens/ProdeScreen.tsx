@@ -3,6 +3,7 @@ import { getAllPredictions } from "../api/client";
 import ErrorBanner from "../components/ErrorBanner";
 import PastPicks from "../components/PastPicks";
 import PickButtons from "../components/PickButtons";
+import ProdeTabs from "../components/ProdeTabs";
 import ScreenTitle from "../components/ScreenTitle";
 import { TeamsSkeleton } from "../components/Skeletons";
 import { setPicks, usePicks } from "../hooks/storage";
@@ -32,6 +33,7 @@ export default function ProdeScreen({ league }: { league: LeagueConfig }) {
 
   return (
     <>
+      <ProdeTabs value="solo" />
       <ScreenTitle
         detail={`Elegí local, empate o visita en cada partido de ${league.name}. Tus pronósticos quedan guardados en este navegador.`}
       >

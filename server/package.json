@@ -9,7 +9,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
-    "test": "tsx src/tests/predictionEngine.test.ts && tsx src/tests/historicalDataProvider.test.ts && tsx src/tests/openData.test.ts && tsx src/tests/app.test.ts",
+    "test": "tsx src/tests/predictionEngine.test.ts && tsx src/tests/historicalDataProvider.test.ts && tsx src/tests/openData.test.ts && tsx src/tests/app.test.ts && tsx src/tests/groups.test.ts",
     "ingest": "tsx src/scripts/ingestHistoricalData.ts"
   },
   "dependencies": {
@@ -17,13 +17,17 @@
     "compression": "^1.8.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.7.6",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
     "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }

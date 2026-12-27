@@ -1,7 +1,7 @@
 import { DataSource, MatchEvaluation, ModelAccuracy, Outcome, PlayedMatch, TeamStats } from "../types";
 import { DomesticLeague, withDomesticForm } from "./domesticForm";
 import { datasetFromMatches } from "./historicalDataProvider";
-import { predictMatch } from "./predictionEngine";
+import { bestScorePick, predictMatch } from "./predictionEngine";
 
 const outcomeOf = (home: number, away: number): Outcome => (home > away ? "local" : home === away ? "empate" : "visita");
 
@@ -45,10 +45,12 @@ export function evaluateModel(
         continue;
       }
       const fixture = { id: match.id, leagueSlug: slug, date: match.date, homeTeam: match.homeTeam, awayTeam: match.awayTeam };
-      const { probabilities: p } = predictMatch(fixture, home, away, known.averages, source);
+      const prediction = predictMatch(fixture, home, away, known.averages, source);
+      const p = prediction.probabilities;
+      const bestScore = bestScorePick(prediction.homeExpectedGoals, prediction.awayExpectedGoals);
       const best = Math.max(p.homeWin, p.draw, p.awayWin);
       const pick: Outcome = p.homeWin === best ? "local" : p.awayWin === best ? "visita" : "empate";
-      evaluations.push({ match, probabilities: p, pick, hit: pick === outcomeOf(match.homeGoals, match.awayGoals) });
+      evaluations.push({ match, probabilities: p, pick, best: bestScore, hit: pick === outcomeOf(match.homeGoals, match.awayGoals) });
     }
     start = end;
   }
