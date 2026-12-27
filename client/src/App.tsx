@@ -48,7 +48,7 @@ export default function App() {
             <a
               href={href({ screen: "modelo" })}
               aria-current={route.screen === "modelo" ? "page" : undefined}
-              className={`flex h-11 items-center px-2 text-[15px] font-medium transition-colors hover:text-tinta ${
+              className={`flex h-11 items-center px-2 text-[15px] font-medium leading-tight transition-colors hover:text-tinta ${
                 route.screen === "modelo" ? "text-tinta" : "text-suave"
               }`}
             >
