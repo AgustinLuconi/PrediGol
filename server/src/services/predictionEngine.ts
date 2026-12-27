@@ -2,7 +2,6 @@ import {
   DataSource,
   Fixture,
   LeagueAverages,
-  MatchResult,
   OverUnderLine,
   PredictionResult,
   ScoreProbability,
@@ -39,59 +38,34 @@ function clamp(value: number, min: number, max: number): number {
  */
 const PRIOR_MATCHES = 6;
 
-/** Con datos de la liga propia el punto de partida es mejor que un promedio, y pesa más. */
-const DOMESTIC_PRIOR_MATCHES = 16;
-
 /** Goles por partido, acercados a `expected` cuando hay poca muestra. */
 function safeRate(goals: number, matches: number, expected: number, weight: number): number {
   return (goals + weight * expected) / (matches + weight);
 }
 
-/**
- * Convierte la forma reciente (W/D/L) en un multiplicador suave alrededor de 1.
- * Un equipo en gran racha ganadora recibe un pequeño empuje ofensivo/defensivo,
- * uno en mala racha recibe una pequeña penalización. El efecto es intencionalmente
- * acotado para no dominar sobre las estadísticas de temporada.
- */
-function formMultiplier(form: MatchResult[]): number {
-  if (form.length === 0) return 1;
-  const weights = form.map((_, idx) => idx + 1); // partidos más recientes pesan más
-  const totalWeight = weights.reduce((a, b) => a + b, 0);
-  const score = form.reduce((sum, result, idx) => {
-    const points = result === "W" ? 1 : result === "D" ? 0.5 : 0;
-    return sum + points * weights[idx];
-  }, 0);
-  const normalized = score / totalWeight; // 0..1, 0.5 = forma neutra
-  // Mapear 0..1 a un rango de 0.85..1.15
-  return 0.85 + normalized * 0.3;
-}
-
-export interface TeamStrength {
+interface VenueStrength {
   attackHome: number;
   defenseHome: number;
   attackAway: number;
   defenseAway: number;
-  form: number;
 }
 
-export function computeTeamStrength(
-  stats: TeamStats,
-  leagueAvg: LeagueAverages
-): TeamStrength {
-  const { attack, defense } = stats.prior ?? { attack: 1, defense: 1 };
-  const weight = stats.prior ? DOMESTIC_PRIOR_MATCHES : PRIOR_MATCHES;
-  const { avgGoalsHome, avgGoalsAway } = leagueAvg;
-  const homeScored = safeRate(stats.goalsScoredHome, stats.homeMatchesPlayed, avgGoalsHome * attack, weight);
-  const homeConceded = safeRate(stats.goalsConcededHome, stats.homeMatchesPlayed, avgGoalsAway * defense, weight);
-  const awayScored = safeRate(stats.goalsScoredAway, stats.awayMatchesPlayed, avgGoalsAway * attack, weight);
-  const awayConceded = safeRate(stats.goalsConcededAway, stats.awayMatchesPlayed, avgGoalsHome * defense, weight);
-
+/**
+ * Lo normal es usar la fuerza calculada según los rivales (teamStrength.ts). Con
+ * solo una tabla de posiciones no se sabe contra quién fue cada gol: se comparan
+ * los promedios de local y de visitante con los de la liga.
+ */
+function strengthOf(stats: TeamStats, { avgGoalsHome, avgGoalsAway }: LeagueAverages): VenueStrength {
+  if (stats.strength) {
+    const { attack, defense } = stats.strength;
+    return { attackHome: attack, attackAway: attack, defenseHome: defense, defenseAway: defense };
+  }
+  const rate = (goals: number, matches: number, average: number) => safeRate(goals, matches, average, PRIOR_MATCHES) / average;
   return {
-    attackHome: homeScored / leagueAvg.avgGoalsHome,
-    defenseHome: homeConceded / leagueAvg.avgGoalsAway,
-    attackAway: awayScored / leagueAvg.avgGoalsAway,
-    defenseAway: awayConceded / leagueAvg.avgGoalsHome,
-    form: formMultiplier(stats.form),
+    attackHome: rate(stats.goalsScoredHome, stats.homeMatchesPlayed, avgGoalsHome),
+    defenseHome: rate(stats.goalsConcededHome, stats.homeMatchesPlayed, avgGoalsAway),
+    attackAway: rate(stats.goalsScoredAway, stats.awayMatchesPlayed, avgGoalsAway),
+    defenseAway: rate(stats.goalsConcededAway, stats.awayMatchesPlayed, avgGoalsHome),
   };
 }
 
@@ -142,13 +116,13 @@ export function predictMatch(
   leagueAvg: LeagueAverages,
   dataSource: DataSource
 ): PredictionResult {
-  const homeStrength = computeTeamStrength(homeStats, leagueAvg);
-  const awayStrength = computeTeamStrength(awayStats, leagueAvg);
+  const homeStrength = strengthOf(homeStats, leagueAvg);
+  const awayStrength = strengthOf(awayStats, leagueAvg);
 
   const homeExpectedGoalsRaw =
-    leagueAvg.avgGoalsHome * homeStrength.attackHome * awayStrength.defenseAway * homeStrength.form;
+    leagueAvg.avgGoalsHome * homeStrength.attackHome * awayStrength.defenseAway;
   const awayExpectedGoalsRaw =
-    leagueAvg.avgGoalsAway * awayStrength.attackAway * homeStrength.defenseHome * awayStrength.form;
+    leagueAvg.avgGoalsAway * awayStrength.attackAway * homeStrength.defenseHome;
 
   const homeExpectedGoals = clamp(homeExpectedGoalsRaw, MIN_LAMBDA, MAX_LAMBDA);
   const awayExpectedGoals = clamp(awayExpectedGoalsRaw, MIN_LAMBDA, MAX_LAMBDA);
@@ -207,7 +181,7 @@ export function predictMatch(
     mostLikelyScore: { ...mostLikelyScore, probability: Number(mostLikelyScore.probability.toFixed(4)) },
     overUnder: overUnder.map((o) => ({ line: o.line, over: Number(o.over.toFixed(4)), under: Number(o.under.toFixed(4)) })),
     bothTeamsToScore: { yes: Number(btts.toFixed(4)), no: Number((1 - btts).toFixed(4)) },
-    formFactor: { home: Number(homeStrength.form.toFixed(3)), away: Number(awayStrength.form.toFixed(3)) },
+    form: { home: homeStats.form, away: awayStats.form },
     confidence: confidenceFromSampleSize(homeStats, awayStats),
     dataSource,
   };

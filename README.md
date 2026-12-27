@@ -2,7 +2,7 @@
 
 Aplicación web full-stack que predice resultados de partidos de fútbol usando
 un **modelo estadístico de Poisson** basado en el rendimiento histórico de
-cada equipo (goles anotados/recibidos de local y visitante, y forma reciente).
+cada equipo (goles anotados y recibidos, y contra qué rivales).
 
 Cubre las siguientes competiciones:
 
@@ -29,15 +29,26 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
 ### Backend (`server/`)
 
 - **Motor de predicción** (`src/services/predictionEngine.ts`): implementa un
-  modelo de Poisson (estilo Dixon-Coles simplificado). Calcula la fuerza de
-  ataque/defensa de cada equipo relativa al promedio de la liga, la ajusta con
-  un factor de forma reciente, obtiene los goles esperados (xG) de cada
-  equipo y construye la matriz de probabilidades de marcador para derivar:
+  modelo de Poisson. Cruza la fuerza de ataque y defensa de cada equipo, obtiene
+  los goles esperados de cada uno y construye la matriz de probabilidades de marcador para derivar:
   - Probabilidades 1X2 (victoria local / empate / victoria visitante)
   - Marcadores más probables
   - Líneas de over/under de goles (1.5, 2.5, 3.5)
   - Probabilidad de que ambos equipos anoten (BTTS)
   - Un nivel de confianza según la cantidad de partidos analizados
+- **Fuerza de cada equipo** (`src/services/teamStrength.ts`): ataque y defensa según los rivales que tuvo,
+  con los partidos recientes pesando más. Usa la temporada actual y la anterior; con football-data.org, la
+  anterior se guarda en la base (`src/services/seasonStore.ts`) para no pedirla cada vez.
+
+  Comprobado en 4.149 partidos de cinco ligas (2023-24 a 2026-27) que no se usaron para ajustarlo:
+
+  | | Antes | Ahora |
+  |---|---|---|
+  | Aciertos | 51,2% | 53,4% |
+  | Error de las probabilidades (log loss, menos es mejor) | 1,0025 | 0,9805 |
+
+  En la Champions (342 partidos de 2024-25 y 2025-26) pasó de 57,3% a 58,8%. También se probó corregir los
+  empates (Dixon-Coles) y sumar la racha reciente: no mejoraban, así que quedaron afuera.
 - **Varias fuentes de datos** (`src/services/dataProvider.ts`), en orden de preferencia:
   1. **Historial local (`historical`)**: si poblaste la base de datos con
      `npm run ingest` (ver más abajo), las estadísticas de cada equipo se

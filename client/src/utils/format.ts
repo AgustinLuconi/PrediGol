@@ -28,11 +28,6 @@ export function formatDay(iso: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export function formEffect(factor: number): string {
-  const pct = Math.round((factor - 1) * 100);
-  return pct > 0 ? `+${pct}%` : pct < 0 ? `−${Math.abs(pct)}%` : "sin cambio";
-}
-
 export function initials(name: string): string {
   return name
     .split(/\s+/)

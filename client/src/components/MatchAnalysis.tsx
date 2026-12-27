@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { MatchPrediction, Team } from "../types";
-import { formEffect, formatDay, formatDecimal, formatPercent, kickoffTime } from "../utils/format";
+import { MatchPrediction, MatchResult, Team } from "../types";
+import { formatDay, formatDecimal, formatPercent, kickoffTime } from "../utils/format";
 import { useAnimatedNumber } from "../hooks/useAnimatedNumber";
 import { Outcome } from "../utils/scoreMatrix";
 import { href } from "../hooks/useRoute";
+import FormBadges from "./FormBadges";
 import OutcomeBands from "./OutcomeBands";
 import PickButtons from "./PickButtons";
 import ScoreMatrix from "./ScoreMatrix";
@@ -48,8 +49,8 @@ export default function MatchAnalysis({ match, simulated }: { match: MatchPredic
         <div className="grid gap-x-8 gap-y-8 sm:grid-cols-2">
           <section>
             <h3 className="text-lg font-bold">Goles esperados</h3>
-            <ExpectedGoals name={prediction.homeTeam} value={prediction.homeExpectedGoals} color="bg-local" form={prediction.formFactor.home} />
-            <ExpectedGoals name={prediction.awayTeam} value={prediction.awayExpectedGoals} color="bg-visita" form={prediction.formFactor.away} />
+            <ExpectedGoals name={prediction.homeTeam} value={prediction.homeExpectedGoals} color="bg-local" form={prediction.form.home} />
+            <ExpectedGoals name={prediction.awayTeam} value={prediction.awayExpectedGoals} color="bg-visita" form={prediction.form.away} />
           </section>
           <section>
             <h3 className="text-lg font-bold">Goles en el partido</h3>
@@ -81,7 +82,7 @@ function TeamName({ team, right }: { team: Team; right?: boolean }) {
   );
 }
 
-function ExpectedGoals({ name, value, color, form }: { name: string; value: number; color: string; form: number }) {
+function ExpectedGoals({ name, value, color, form }: { name: string; value: number; color: string; form: MatchResult[] }) {
   const shown = useAnimatedNumber(value);
   return (
     <div className="mt-3">
@@ -92,7 +93,12 @@ function ExpectedGoals({ name, value, color, form }: { name: string; value: numb
       <div className="mt-1 h-2 bg-fondo">
         <div className={`barra h-full ${color}`} style={{ width: `${Math.min(100, (value / 4) * 100)}%` }} />
       </div>
-      <p className="mt-1 text-sm text-suave">Por forma reciente: {formEffect(form)}</p>
+      {form.length > 0 && (
+        <div className="mt-2 flex items-center justify-between gap-3 text-sm text-suave">
+          <span>Últimos partidos</span>
+          <FormBadges form={form} />
+        </div>
+      )}
     </div>
   );
 }

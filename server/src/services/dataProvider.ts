@@ -6,6 +6,7 @@ import { coversFootballData, fetchFootballData } from "./footballDataClient";
 import { computeHistoricalDataset, datasetFromMatches, hasSufficientHistoricalData } from "./historicalDataProvider";
 import { evaluateModel } from "./modelEvaluation";
 import { SeasonData, coversOpenFootball, fetchOpenFootball } from "./openFootballClient";
+import { NEWCOMER } from "./teamStrength";
 import { getOrFetch } from "./cache";
 import {
   getMockFixtures,
@@ -91,6 +92,19 @@ async function tryLiveDataset(leagueSlug: string): Promise<LeagueDataset | null>
   }
 }
 
+const emptyStats = (teamId: number, teamName: string, leagueSlug: string): TeamStats => ({
+  teamId,
+  teamName,
+  leagueSlug,
+  homeMatchesPlayed: 0,
+  awayMatchesPlayed: 0,
+  goalsScoredHome: 0,
+  goalsConcededHome: 0,
+  goalsScoredAway: 0,
+  goalsConcededAway: 0,
+  form: [],
+});
+
 /** Próximos partidos que se muestran por competición. */
 const MAX_FIXTURES = 20;
 
@@ -99,6 +113,12 @@ function datasetFromSeason(leagueSlug: string, source: DataSource, season: Seaso
   let computed = datasetFromMatches(leagueSlug, season.played, now);
   if (season.domestic) computed = withDomesticForm(computed, season.teams, season.domestic, now);
   const { statsByTeamId, averages, matchesUsed } = computed;
+  if (getLeagueBySlug(leagueSlug)?.tier === "liga") {
+    // Un ascendido que todavía no debutó no es un equipo promedio.
+    for (const { id, name } of season.teams) {
+      if (!statsByTeamId.has(id)) statsByTeamId.set(id, { ...emptyStats(id, name, leagueSlug), strength: NEWCOMER });
+    }
+  }
   return {
     teams: season.teams,
     fixtures: season.fixtures.slice(0, MAX_FIXTURES),

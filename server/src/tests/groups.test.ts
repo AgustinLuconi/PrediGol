@@ -2,12 +2,19 @@ import http from "node:http";
 import { AddressInfo } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
 import { Database, useDatabase } from "../groups/database";
+import { clearCache } from "../services/cache";
 import { pointsFor, rank } from "../groups/scoring";
 
 const DAY = 86_400_000;
 const team = (id: number) => ({ id, name: `Equipo ${id}` });
+let pastRequests = 0;
 const provider = http.createServer((req, res) => {
   if (!req.url?.startsWith("/competitions/PL/")) return res.writeHead(403).end("{}");
+  if (req.url.includes("season=2025")) {
+    pastRequests++;
+    const past = { id: 9001, utcDate: "2026-03-01T15:00:00Z", status: "FINISHED", homeTeam: team(1), awayTeam: team(2), score: { fullTime: { home: 1, away: 0 } } };
+    return res.end(JSON.stringify({ matches: [past] }));
+  }
   const matches = Array.from({ length: 80 }, (_, i) => ({
     id: i + 1,
     utcDate: new Date(Date.now() + (i - 69.5) * DAY).toISOString(),
@@ -146,6 +153,13 @@ async function main() {
   assert((await call("DELETE", `/groups/${caro.code}`, caro.token)).status === 200, "quien lo creó puede eliminarlo aunque haya otros");
   assert((await call("GET", `/groups/${caro.code}`, dani.token)).status === 404 && (await call("GET", "/me", dani.token)).body.groups.length === 0, "y desaparece para todos");
   assert(picksBefore > 0 && (await db.query("SELECT 1 FROM picks")).rows.length === picksBefore, "pero cada uno conserva sus pronósticos");
+
+  // --- Temporada anterior ---
+  const past = (await db.query<{ key: string; matches: any[] }>("SELECT * FROM past_seasons")).rows;
+  assert(past.length === 1 && past[0].matches[0].id === 9001, "guarda la temporada anterior en la base");
+  clearCache();
+  const refreshed = await (await fetch(`${base}/api/leagues/premier-league/predictions`)).json() as any;
+  assert(refreshed.historicalMatchesUsed === 71 && pastRequests === 1, "y la reutiliza sin volver a pedirla");
 
   // --- Abuso ---
   let last = 0;

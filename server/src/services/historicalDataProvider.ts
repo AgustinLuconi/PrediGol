@@ -1,4 +1,5 @@
 import { LeagueAverages, MatchResult, PlayedMatch, Team, TeamStats } from "../types";
+import { WeightedMatch, fitStrengths } from "./teamStrength";
 import {
   countMatchesForLeague,
   getFinishedMatchesForLeague,
@@ -45,6 +46,8 @@ export interface HistoricalDataset {
   statsByTeamId: Map<number, TeamStats>;
   averages: LeagueAverages;
   matchesUsed: number;
+  /** Los mismos partidos, para recalcular la fuerza con otro punto de partida. */
+  matches: WeightedMatch[];
 }
 
 export function hasSufficientHistoricalData(leagueSlug: string, minMatches = MIN_MATCHES_FOR_TRUST): boolean {
@@ -108,8 +111,17 @@ function computeFromRows(leagueSlug: string, rows: RawMatchRow[], now: number): 
   let totalAwayGoalsWeighted = 0;
   let totalAwayWeight = 0;
 
+  const matches: WeightedMatch[] = [];
   for (const row of rows) {
     const weight = decayWeight(row.date, now);
+    matches.push({
+      homeId: row.home_team_id,
+      awayId: row.away_team_id,
+      homeGoals: row.home_goals,
+      awayGoals: row.away_goals,
+      date: Date.parse(row.date),
+      weight,
+    });
     const home = getAcc(row.home_team_id, row.home_team_name);
     const away = getAcc(row.away_team_id, row.away_team_name);
 
@@ -128,6 +140,13 @@ function computeFromRows(leagueSlug: string, rows: RawMatchRow[], now: number): 
     totalAwayGoalsWeighted += weight * row.away_goals;
     totalAwayWeight += weight;
   }
+
+  const averages: LeagueAverages = {
+    leagueSlug,
+    avgGoalsHome: totalHomeWeight > 0 ? totalHomeGoalsWeighted / totalHomeWeight : 1.4,
+    avgGoalsAway: totalAwayWeight > 0 ? totalAwayGoalsWeighted / totalAwayWeight : 1.1,
+  };
+  const strengths = fitStrengths(matches, averages);
 
   const teams: Team[] = [];
   const statsByTeamId = new Map<number, TeamStats>();
@@ -152,16 +171,11 @@ function computeFromRows(leagueSlug: string, rows: RawMatchRow[], now: number): 
       goalsScoredAway: Number(entry.goalsScoredAway.toFixed(3)),
       goalsConcededAway: Number(entry.goalsConcededAway.toFixed(3)),
       form,
+      strength: strengths.get(entry.teamId),
     });
   }
 
-  const averages: LeagueAverages = {
-    leagueSlug,
-    avgGoalsHome: totalHomeWeight > 0 ? totalHomeGoalsWeighted / totalHomeWeight : 1.4,
-    avgGoalsAway: totalAwayWeight > 0 ? totalAwayGoalsWeighted / totalAwayWeight : 1.1,
-  };
-
-  return { teams, statsByTeamId, averages, matchesUsed: rows.length };
+  return { teams, statsByTeamId, averages, matchesUsed: rows.length, matches };
 }
 
 export function getHistoryStatus(leagueSlug: string): IngestionStatus {

@@ -50,6 +50,8 @@ export interface TeamStats {
   goalsScoredAway: number;
   goalsConcededAway: number;
   form: MatchResult[];
+  /** Calculada según los rivales que tuvo. Falta si solo hay una tabla de posiciones. */
+  strength?: { attack: number; defense: number };
   /** Solo en copas: lo que el equipo hizo en su liga. */
   prior?: TeamPrior;
 }
@@ -132,7 +134,8 @@ export interface PredictionResult {
   mostLikelyScore: ScoreProbability;
   overUnder: OverUnderLine[];
   bothTeamsToScore: { yes: number; no: number };
-  formFactor: { home: number; away: number };
+  /** Últimos resultados de cada equipo, del más viejo al más reciente. */
+  form: { home: MatchResult[]; away: MatchResult[] };
   confidence: "baja" | "media" | "alta";
   dataSource: DataSource;
 }
