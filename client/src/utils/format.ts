@@ -2,6 +2,9 @@ export function formatPercent(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
+/** Una simulación nunca da certezas: los extremos se muestran como lo que son. */
+export const formatChance = (p: number) => (p < 0.01 ? "<1%" : p > 0.99 ? ">99%" : `${Math.round(p * 100)}%`);
+
 export function formatDecimal(value: number, digits = 2): string {
   return value.toLocaleString("es-AR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
@@ -36,6 +39,15 @@ export function initials(name: string): string {
     .map((w) => w[0])
     .join("")
     .toUpperCase();
+}
+
+/** "hoy a las 16:30", "mañana a las 16:30" o "el martes a las 16:30". */
+export function formatSoon(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(date) - midnight(now)) / 86_400_000);
+  const day = days === 0 ? "hoy" : days === 1 ? "mañana" : `el ${date.toLocaleDateString("es-AR", { weekday: "long" })}`;
+  return `${day} a las ${formatTime(iso)}`;
 }
 
 const longDayFormatter = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long" });

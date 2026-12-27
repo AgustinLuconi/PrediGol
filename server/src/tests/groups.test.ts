@@ -116,6 +116,17 @@ async function main() {
   assert(hidden.upcoming[1].pick === null && hidden.started.length === 0 && hidden.upcoming[1].picked === 1 && !("picks" in hidden.upcoming[1]), "no revela pronósticos ajenos antes del partido");
   assert((await save(beto, second.id, null)).body.saved.length === 1, "permite borrar un pronóstico");
 
+  // --- Pendientes ---
+  const mine = (await call("GET", "/me", ana)).body;
+  assert(mine.pending.count === 1 && mine.pending.next.date === second.date && mine.groups[0].pending === 1, "avisa el pronóstico que falta en los próximos dos días");
+  const extra = (await call("POST", "/groups", ana, { name: "Otro grupo", leagues: ["premier-league"] })).body;
+  const both = (await call("GET", "/me", ana)).body;
+  assert(both.groups.length === 2 && both.pending.count === 1, "un partido en dos grupos cuenta una sola vez");
+  await call("DELETE", `/groups/${extra.code}`, ana);
+  await save(ana, second.id, 1, 1);
+  assert((await call("GET", "/me", ana)).body.pending === null, "con todo pronosticado no avisa nada");
+  await save(ana, second.id, null);
+
   // --- Empieza y termina el partido ---
   await db.query("UPDATE groups SET created_at = now() - interval '30 days'");
   await db.query("UPDATE matches SET kickoff = now() - interval '1 minute' WHERE id = $1", [first.id]);

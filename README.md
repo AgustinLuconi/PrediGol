@@ -110,7 +110,8 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
 - **Prode con amigos**: grupos por invitación con pronóstico del marcador (3 puntos el exacto, 1 el resultado),
   tabla de posiciones y el modelo como un participante más. Cada persona entra con un enlace personal, sin
   contraseña ni mail; en la base se guarda solo su nombre, el hash de ese enlace y sus pronósticos. Los
-  pronósticos ajenos se ven recién cuando empieza el partido (`server/src/groups/`).
+  pronósticos ajenos se ven recién cuando empieza el partido (`server/src/groups/`). Inicio avisa qué partidos de
+  los próximos dos días faltan pronosticar.
 - **Resultados**: partidos jugados, con lo que decía el modelo antes de cada uno y cuánto acierta.
 - **Ficha de equipo**: ataque y defensa de local y visitante contra el promedio, posición en la
   competición y próximo partido.

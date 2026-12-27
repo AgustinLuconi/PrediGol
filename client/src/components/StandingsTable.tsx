@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { href } from "../hooks/useRoute";
 import { Standings } from "../types";
+import { formatChance } from "../utils/format";
 import Segmented from "./Segmented";
 import TeamBadge from "./TeamBadge";
 
@@ -11,8 +12,6 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "proyeccion", label: "Proyección" },
 ];
 
-/** Una simulación nunca da certezas: los extremos se muestran como lo que son. */
-const chance = (p: number) => (p < 0.01 ? "<1%" : p > 0.99 ? ">99%" : `${Math.round(p * 100)}%`);
 /** Columnas que no entran en un teléfono. */
 const WIDE = "hidden sm:table-cell";
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
@@ -95,7 +94,7 @@ export default function StandingsTable({ data, league }: { data: Standings; leag
                         className={`flex h-11 items-center justify-end rounded px-1.5 sm:px-3 ${p < 0.01 ? "text-suave" : "font-semibold"}`}
                         style={{ backgroundColor: `rgb(var(--tinta) / ${(p * 0.22).toFixed(3)})` }}
                       >
-                        {chance(p)}
+                        {formatChance(p)}
                       </span>
                     </td>
                   ))}

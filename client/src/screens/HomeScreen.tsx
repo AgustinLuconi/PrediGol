@@ -4,6 +4,7 @@ import ErrorBanner from "../components/ErrorBanner";
 import Flag from "../components/Flag";
 import { MatchRow, OutcomeHeaders, topProbability, totalGoals } from "../components/MatchList";
 import OutcomeBands from "../components/OutcomeBands";
+import PickReminder from "../components/PickReminder";
 import ScreenTitle from "../components/ScreenTitle";
 import Segmented from "../components/Segmented";
 import { MatchesSkeleton } from "../components/Skeletons";
@@ -74,6 +75,7 @@ export default function HomeScreen({ leagues }: { leagues: LeagueConfig[] }) {
 
   return (
     <>
+      <PickReminder />
       <div className="flex flex-wrap items-start justify-between gap-x-8">
         <ScreenTitle detail={source && <SourceBadge source={source.source} resultsUntil={source.resultsUntil} />}>Próximos partidos</ScreenTitle>
         <button

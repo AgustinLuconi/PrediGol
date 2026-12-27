@@ -69,6 +69,7 @@ export default function GroupsScreen({ leagues }: { leagues: LeagueConfig[] }) {
                       <span className="ancha block text-xl leading-tight [overflow-wrap:anywhere]">{g.name}</span>
                       <span className="mt-1 block text-sm text-suave">
                         {g.members} {g.members === 1 ? "participante" : "participantes"}
+                        {g.pending > 0 && <strong className="text-tinta">. Te {g.pending === 1 ? "falta 1 pronóstico" : `faltan ${g.pending} pronósticos`}</strong>}
                       </span>
                     </span>
                     <span className="flex flex-wrap justify-end gap-1.5">
