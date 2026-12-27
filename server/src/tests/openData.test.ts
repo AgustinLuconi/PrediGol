@@ -137,8 +137,8 @@ const game = (id: number, day: number, home: number, away: number, hg: number, a
 });
 // El equipo 1 domina al 2 en Inglaterra; el 3 domina al 4, con los mismos resultados, en Países Bajos.
 const domestic = [
-  { key: "ENG" as const, played: Array.from({ length: 20 }, (_, i) => game(i, 1 + i, 1, 2, 3, 0)) },
-  { key: "NED" as const, played: Array.from({ length: 20 }, (_, i) => game(100 + i, 1 + i, 3, 4, 3, 0)) },
+  { key: "ENG" as const, played: Array.from({ length: 20 }, (_, i) => (i % 2 ? game(i, 1 + i, 1, 2, 3, 0) : game(i, 1 + i, 2, 1, 0, 3))) },
+  { key: "NED" as const, played: Array.from({ length: 20 }, (_, i) => (i % 2 ? game(100 + i, 1 + i, 3, 4, 3, 0) : game(100 + i, 1 + i, 4, 3, 0, 3))) },
 ];
 const later = Date.UTC(2026, 1, 1);
 const cup = withDomesticForm(datasetFromMatches("cl", [], later), [t(1), t(2), t(3), t(9)], domestic, later);
@@ -162,5 +162,19 @@ assert(
     JSON.stringify(evaluateModel("cl", cupMatch, "football-data", 1, [domestic[0]])),
   "un partido de liga futuro no cambia la evaluación"
 );
+
+// --- Fuerza según los rivales ---
+// 1 y 2 hacen los mismos goles, pero 1 se los hace a la buena defensa (3) y 2 a la mala (4).
+const rivals = Array.from({ length: 20 }, (_, i) => [
+  game(300 + i, 1 + i, 1, 3, 2, 1),
+  game(400 + i, 1 + i, 2, 4, 2, 1),
+  game(500 + i, 1 + i, 5, 3, 0, 1),
+  game(600 + i, 1 + i, 5, 4, 4, 1),
+]).flat();
+const fitted = datasetFromMatches("t", rivals, later).statsByTeamId;
+assert(fitted.get(1)!.strength!.attack > fitted.get(2)!.strength!.attack * 1.2, "vale más hacerle goles a una buena defensa");
+const twoSeasons = [...Array.from({ length: 30 }, (_, i) => game(700 + i, 1 + i, 1, 2, 1, 1)), game(800, 220, 6, 1, 1, 1)];
+const promoted = datasetFromMatches("t", twoSeasons, Date.UTC(2026, 7, 20)).statsByTeamId;
+assert(promoted.get(6)!.strength!.attack < promoted.get(1)!.strength!.attack, "un recién ascendido parte por debajo del promedio");
 
 console.log("\nPruebas de datos abiertos finalizadas.");

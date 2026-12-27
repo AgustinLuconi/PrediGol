@@ -9,11 +9,11 @@ import { Outcome, buildScoreMatrix, mostLikelyScore, outcomeProbabilities } from
 const STEPS = [
   {
     title: "Mide a cada equipo",
-    text: "Mira cuántos goles anota y recibe, por separado de local y de visitante, y los compara con el promedio de la competición. Con pocos partidos jugados, se apoya más en ese promedio. En la Champions también mira lo que cada equipo hizo en su liga, según el nivel de esa liga.",
+    text: "Mira cuántos goles anota y recibe, y contra quién: hacerle tres a la mejor defensa vale más que hacérselos a la peor. Usa la temporada actual y la anterior, y los partidos recientes pesan más. En la Champions también cuenta lo que cada equipo hizo en su liga, según el nivel de esa liga.",
   },
   {
     title: "Estima los goles del partido",
-    text: "Cruza el ataque de uno con la defensa del otro. Los últimos resultados suben o bajan esa cifra hasta un 15%, y los más recientes pesan más.",
+    text: "Cruza el ataque de uno con la defensa del otro y suma la ventaja de jugar de local.",
   },
   {
     title: "Calcula cada marcador",
@@ -67,6 +67,10 @@ export default function ModelScreen() {
             </p>
             <h3 className="mt-6 text-lg font-bold">Cuánto acierta</h3>
             <p className="mt-1.5 max-w-prose text-suave">
+              En 4.149 partidos de cinco ligas europeas que no se usaron para ajustarlo, acertó el 53%. Elegir siempre al
+              local habría acertado el 44%. El fútbol tiene mucho azar: ningún modelo acierta siempre.
+            </p>
+            <p className="mt-3 max-w-prose text-suave">
               Cada competición con datos reales tiene una sección Resultados, que repasa los partidos jugados y compara
               lo que decía el modelo con lo que pasó.{" "}
               <a

@@ -1,5 +1,6 @@
 import { PlayedMatch, TeamPrior } from "../types";
 import { HistoricalDataset, datasetFromMatches } from "./historicalDataProvider";
+import { fitStrengths } from "./teamStrength";
 
 /**
  * En una copa europea cada equipo juega muy pocos partidos. Para no predecir
@@ -28,8 +29,8 @@ const UNKNOWN_LEAGUE: TeamPrior = { attack: 0.79, defense: 1 / 0.79, matches: 0 
 /** Dominar la liga propia no se traslada entero a Europa. */
 const CARRY_OVER = 0.7;
 
-/** Partidos "promedio" con los que se suaviza el rendimiento en la liga. */
-const LEAGUE_PRIOR_MATCHES = 6;
+/** Goles esperados que pesa la liga frente a los partidos de la copa. */
+const DOMESTIC_WEIGHT = 16;
 
 export interface DomesticLeague {
   key: LeagueKey;
@@ -43,17 +44,11 @@ export function domesticPriors(leagues: DomesticLeague[], now: number): Map<numb
   for (const { key, played } of leagues) {
     const before = played.filter((m) => Date.parse(m.date) < now);
     if (before.length === 0) continue;
-    const { statsByTeamId, averages } = datasetFromMatches(key, before, now);
-    const average = (averages.avgGoalsHome + averages.avgGoalsAway) / 2;
-    const relative = (goals: number, matches: number) =>
-      (goals + LEAGUE_PRIOR_MATCHES * average) / (matches + LEAGUE_PRIOR_MATCHES) / average;
-
-    for (const [id, s] of statsByTeamId) {
-      const matches = s.homeMatchesPlayed + s.awayMatchesPlayed;
+    for (const [id, { strength, homeMatchesPlayed, awayMatchesPlayed }] of datasetFromMatches(key, before, now).statsByTeamId) {
       priors.set(id, {
-        attack: Math.pow(relative(s.goalsScoredHome + s.goalsScoredAway, matches), CARRY_OVER) * LEVELS[key],
-        defense: Math.pow(relative(s.goalsConcededHome + s.goalsConcededAway, matches), CARRY_OVER) / LEVELS[key],
-        matches,
+        attack: Math.pow(strength!.attack, CARRY_OVER) * LEVELS[key],
+        defense: Math.pow(strength!.defense, CARRY_OVER) / LEVELS[key],
+        matches: homeMatchesPlayed + awayMatchesPlayed,
       });
     }
   }
@@ -71,6 +66,8 @@ export function withDomesticForm(
   now: number
 ): HistoricalDataset {
   const priors = domesticPriors(leagues, now);
+  const startingPoint = (id: number) => priors.get(id) ?? UNKNOWN_LEAGUE;
+  const strengths = fitStrengths(dataset.matches, dataset.averages, { of: startingPoint, weight: DOMESTIC_WEIGHT });
   const statsByTeamId = new Map(dataset.statsByTeamId);
   for (const team of teams) {
     const stats = statsByTeamId.get(team.id) ?? {
@@ -85,7 +82,7 @@ export function withDomesticForm(
       goalsConcededAway: 0,
       form: [],
     };
-    statsByTeamId.set(team.id, { ...stats, prior: priors.get(team.id) ?? UNKNOWN_LEAGUE });
+    statsByTeamId.set(team.id, { ...stats, prior: startingPoint(team.id), strength: strengths.get(team.id) ?? startingPoint(team.id) });
   }
   return { ...dataset, statsByTeamId };
 }

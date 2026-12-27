@@ -70,7 +70,7 @@ export interface PredictionResult {
   mostLikelyScore: ScoreProbability;
   overUnder: OverUnderLine[];
   bothTeamsToScore: { yes: number; no: number };
-  formFactor: { home: number; away: number };
+  form: { home: MatchResult[]; away: MatchResult[] };
   confidence: "baja" | "media" | "alta";
   dataSource: DataSource;
 }

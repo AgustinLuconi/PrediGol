@@ -52,6 +52,12 @@ const SCHEMA = [
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (player_id, match_id)
   )`,
+  // Temporadas terminadas, para no volver a pedirlas (services/seasonStore.ts).
+  `CREATE TABLE IF NOT EXISTS past_seasons (
+    key text PRIMARY KEY,
+    matches jsonb NOT NULL,
+    saved_at timestamptz NOT NULL DEFAULT now()
+  )`,
 ];
 
 let database: Database | null = null;

@@ -3,6 +3,7 @@ import { Fixture, PlayedMatch, Team } from "../types";
 import { getOrFetch } from "./cache";
 import { DomesticLeague, LeagueKey } from "./domesticForm";
 import { SeasonData } from "./openFootballClient";
+import { storedSeason } from "./seasonStore";
 import { displayName } from "./teamNames";
 
 /**
@@ -13,7 +14,7 @@ import { displayName } from "./teamNames";
 const BASE_URL = process.env.FOOTBALL_DATA_URL || "https://api.football-data.org/v4";
 const MAX_PER_MINUTE = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Con menos partidos que esto, se suma la temporada anterior. */
+/** Con menos partidos que esto, la temporada recién empieza. */
 const EARLY_SEASON_MATCHES = 60;
 
 const CODES: Record<string, string> = {
@@ -155,18 +156,41 @@ export function parseMatches(slug: string, current: ApiMatch[], previous: ApiMat
   return { teams: [...teams.values()], fixtures: fixtures.sort(byDate), played: played.sort(byDate) };
 }
 
-/** Temporada actual, más la anterior si la actual recién empieza. */
-async function fetchSeasons(code: string): Promise<{ current: ApiMatch[]; previous: ApiMatch[] }> {
+/** Lo que usa el modelo de una temporada terminada. */
+const compact = (matches: ApiMatch[]): ApiMatch[] =>
+  matches
+    .filter((m) => m.status === "FINISHED")
+    .map(({ id, utcDate, status, matchday, homeTeam, awayTeam, score }) => ({
+      id,
+      utcDate,
+      status,
+      matchday,
+      homeTeam: { id: homeTeam.id, name: homeTeam.name, shortName: homeTeam.shortName },
+      awayTeam: { id: awayTeam.id, name: awayTeam.name, shortName: awayTeam.shortName },
+      score,
+    }));
+
+/**
+ * Temporada actual y la anterior. En las ligas la anterior va siempre: sin ella
+ * el modelo acertaba menos aun con media temporada jugada. En las copas, y en
+ * las ligas que solo aportan equipos a la Champions, suma poco y se pide solo
+ * al principio (`onlyEarly`).
+ */
+async function fetchSeasons(code: string, onlyEarly: boolean): Promise<{ current: ApiMatch[]; previous: ApiMatch[] }> {
   // La clave es por liga: la Champions y la pantalla de esa liga comparten el mismo pedido.
   const current = await getOrFetch(`football-data-current:${code}`, CACHE_TTL_MS, () => fetchMatches(code));
   const startYear = Number(current[0]?.season?.startDate?.slice(0, 4));
   const isEarly = current.filter((m) => m.status === "FINISHED").length < EARLY_SEASON_MATCHES;
-  if (!startYear || code === CODES.mundial || !isEarly) return { current, previous: [] };
-  // La temporada anterior no cambia: alcanza con pedirla una vez por día. Si falla, se sigue sin ella.
-  const previous = await getOrFetch(`football-data-previous:${code}:${startYear}`, DAY_MS, () =>
-    fetchMatches(code, startYear - 1)
-  ).catch(() => []);
-  return { current, previous };
+  if (!startYear || code === CODES.mundial || (onlyEarly && !isEarly)) return { current, previous: [] };
+  // Si falla se sigue sin ella y se vuelve a probar en unos minutos.
+  const key = `football-data:${code}:${startYear - 1}`;
+  const previous = await getOrFetch(key, DAY_MS, () =>
+    storedSeason(key, async () => compact(await fetchMatches(code, startYear - 1))).catch((err: Error) => {
+      console.warn(`[football-data] ${code} sin la temporada anterior: ${err.message}`);
+      return null;
+    })
+  );
+  return { current, previous: previous ?? [] };
 }
 
 /**
@@ -178,7 +202,7 @@ async function fetchDomestic(cupTeams: Team[], now: Date): Promise<DomesticLeagu
   try {
     const leagues = await Promise.all(
       (Object.keys(DOMESTIC) as LeagueKey[]).map(async (key) => {
-        const { current, previous } = await fetchSeasons(DOMESTIC[key]);
+        const { current, previous } = await fetchSeasons(DOMESTIC[key], true);
         return { key, played: parseMatches(key, current, previous, now).played };
       })
     );
@@ -201,7 +225,7 @@ export async function fetchFootballData(slug: string, now = new Date()): Promise
   const code = CODES[slug];
   if (!code || !isFootballDataAvailable()) return null;
 
-  const { current, previous } = await fetchSeasons(code);
+  const { current, previous } = await fetchSeasons(code, slug === "champions-league");
   if (current.length === 0) return null;
   const season = parseMatches(slug, current, previous, now);
   if (slug === "champions-league") season.domestic = await fetchDomestic(season.teams, now);
