@@ -74,7 +74,17 @@ export default function App() {
           {league && <Screen route={route} league={league} leagues={leagues} />}
 
           <footer className="mt-14 max-w-prose text-sm text-suave">
-            Las probabilidades son estimaciones, no una garantía de resultado ni una recomendación para apostar.
+            <p>Las probabilidades son estimaciones, no una garantía de resultado ni una recomendación para apostar.</p>
+            <p className="mt-2">
+              <a href="https://www.football-data.org" className="underline underline-offset-4 hover:text-tinta" lang="en">
+                Football data provided by the Football-Data.org API
+              </a>
+              . También se usan datos abiertos de{" "}
+              <a href="https://github.com/openfootball" className="underline underline-offset-4 hover:text-tinta">
+                openfootball
+              </a>
+              .
+            </p>
           </footer>
         </main>
       </div>

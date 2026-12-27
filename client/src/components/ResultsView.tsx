@@ -13,7 +13,7 @@ export default function ResultsView({ data }: { data: Results }) {
   if (data.results.length === 0) {
     return (
       <p className="max-w-prose py-10 text-suave">
-        Esta competición no tiene resultados reales cargados todavía. Las europeas, el Brasileirão y el Mundial sí.
+        Esta competición no tiene resultados cargados todavía.
       </p>
     );
   }

@@ -1,0 +1,21 @@
+# Publicación en Render (https://render.com): New > Blueprint > elegir este repositorio.
+services:
+  - type: web
+    name: predigol
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Render la pide al crear el servicio. Nunca escribirla en este archivo.
+      - key: FOOTBALL_DATA_KEY
+        sync: false
+      # Los escudos son marcas de los clubes: en la versión pública van los neutros.
+      - key: SHOW_TEAM_LOGOS
+        value: "false"

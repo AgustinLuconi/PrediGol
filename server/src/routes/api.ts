@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { LEAGUES, getLeagueBySlug } from "../config/leagues";
-import { getEvaluations, getFixtureWithTeams, getLeagueDataset } from "../services/dataProvider";
+import { getLeagueBySlug } from "../config/leagues";
+import { availableLeagues, getEvaluations, getFixtureWithTeams, getLeagueDataset } from "../services/dataProvider";
 import { summarize } from "../services/modelEvaluation";
 import { predictMatch } from "../services/predictionEngine";
 import { isFootballDataAvailable } from "../services/footballDataClient";
@@ -15,7 +15,7 @@ apiRouter.get("/health", (_req, res) => {
 });
 
 apiRouter.get("/leagues", (_req, res) => {
-  res.json({ leagues: LEAGUES });
+  res.json({ leagues: availableLeagues() });
 });
 
 apiRouter.get("/leagues/:slug", (req, res) => {
