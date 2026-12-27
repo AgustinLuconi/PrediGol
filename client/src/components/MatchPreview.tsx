@@ -1,6 +1,6 @@
 import { getPreview } from "../api/client";
 import { useAsync } from "../hooks/useAsync";
-import { Absence, Fixture } from "../types";
+import { Absence, Fixture, Scorer } from "../types";
 import { formatLongDay } from "../utils/format";
 
 /** Por qué el modelo ve así el partido, en palabras. */
@@ -27,7 +27,7 @@ export default function MatchPreview({ fixture }: { fixture: Fixture }) {
       </div>
     );
   }
-  const { headline, summary, points, meetings, absences } = data;
+  const { headline, summary, points, meetings, absences, scorers } = data;
   return (
     <section aria-label="Previa">
       <h3 className="ancha text-xl leading-tight">{headline}</h3>
@@ -43,6 +43,15 @@ export default function MatchPreview({ fixture }: { fixture: Fixture }) {
             </ul>
           </div>
         ))}
+        {(scorers?.home || scorers?.away) && (
+          <div>
+            <h4 className="font-bold">Goleadores</h4>
+            <ul className="mt-1.5 space-y-1.5 text-[15px]">
+              {scorers.home && <TopScorer scorer={scorers.home} absences={absences?.home} />}
+              {scorers.away && <TopScorer scorer={scorers.away} absences={absences?.away} />}
+            </ul>
+          </div>
+        )}
         {absences && (
           <div>
             <h4 className="font-bold">Bajas y dudas</h4>
@@ -72,6 +81,20 @@ export default function MatchPreview({ fixture }: { fixture: Fixture }) {
         )}
       </div>
     </section>
+  );
+}
+
+function TopScorer({ scorer: { name, team, goals, penalties }, absences = [] }: { scorer: Scorer; absences?: Absence[] }) {
+  const absence = absences.find((a) => a.name === name);
+  return (
+    <li>
+      <span className="font-semibold">{name}</span>, {goals} {goals === 1 ? "gol" : "goles"}
+      {absence && (absence.chance === undefined ? " (no jugaría)" : " (en duda)")}
+      <span className="block text-sm text-suave">
+        {team.name}
+        {penalties && ", patea los penales"}
+      </span>
+    </li>
   );
 }
 

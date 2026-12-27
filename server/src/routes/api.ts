@@ -4,6 +4,7 @@ import { availableLeagues, getEvaluations, getFixtureWithTeams, getLeagueDataset
 import { summarize } from "../services/modelEvaluation";
 import { predictMatch } from "../services/predictionEngine";
 import { buildPreview } from "../services/preview";
+import { getScorers } from "../services/premierExtras";
 import { isFootballDataAvailable } from "../services/footballDataClient";
 import { isLiveModeAvailable } from "../services/apiFootballClient";
 import { isDatabaseConfigured } from "../groups/database";
@@ -40,6 +41,23 @@ apiRouter.get("/leagues/:slug/teams", async (req, res, next) => {
     }));
     res.json({ league, source: dataset.source, historicalMatchesUsed: dataset.historicalMatchesUsed,
       resultsUntil: dataset.resultsUntil, teams });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Goleadores: por ahora, solo donde hay una fuente gratuita (Premier League). */
+apiRouter.get("/leagues/:slug/scorers", async (req, res, next) => {
+  try {
+    const league = getLeagueBySlug(req.params.slug);
+    if (!league) return res.status(404).json({ error: `Liga "${req.params.slug}" no encontrada` });
+    const { teams, resultsUntil } = await getLeagueDataset(league.slug);
+    const scorers = await getScorers(league.slug, teams, resultsUntil ?? new Date().toISOString()).catch((err: Error) => {
+      console.warn(`[premier] sin goleadores: ${err.message}`);
+      return null;
+    });
+    if (!scorers) return res.status(404).json({ error: `No hay goleadores de ${league.name} en este momento` });
+    res.json(scorers);
   } catch (err) {
     next(err);
   }
