@@ -34,8 +34,9 @@ export interface WeightedMatch {
 /**
  * Cuánto cuentan las ocasiones frente a los goles. Los goles tienen mucha
  * suerte: crear más ocasiones anticipa mejor lo que viene. Se eligió con 1.344
- * partidos de la Premier (2020-21 a 2023-24) y se comprobó con 726 posteriores:
- * de 47,9% a 50,4% de aciertos, con mejora en cada temporada.
+ * partidos de la Premier (2020-21 a 2023-24) y se comprobó con 726 posteriores.
+ * En los 2.070 pasa de 51,8% a 52,8% de aciertos: poco, y no en todas las
+ * temporadas. El error de las probabilidades (log loss) sí bajó en las siete.
  */
 const XG_WEIGHT = 0.65;
 
