@@ -1,4 +1,4 @@
-import { Fixture, PlayedMatch } from "../types";
+import { Fixture, PlayedMatch, Team } from "../types";
 import { getOrFetch } from "./cache";
 import { storedSeason } from "./seasonStore";
 
@@ -194,38 +194,101 @@ export function returnDate(news: string, now: number): number | undefined {
     .sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
 }
 
-async function loadStatuses(startYear: number): Promise<PlayerStatus[]> {
-  const gameweek = Math.max(0, ...(await currentXg(startYear)).map((m) => m.gameweek));
-  // La foto de la fecha en curso puede no estar todavía: vale la anterior.
-  for (const gw of [gameweek + 1, gameweek, gameweek - 1].filter((n) => n >= 1 && n <= GAMEWEEKS)) {
-    const folder = `${seasonFolder(startYear)}/By Gameweek/GW${gw}`;
-    const stats = await fetchCsv(`${folder}/playerstats.csv`);
-    if (stats.length === 0) continue;
-    const [players, names] = await Promise.all([fetchCsv(`${folder}/players.csv`), teamNames(startYear)]);
-    const teamOf = new Map(players.map((p) => [p.player_id, names.get(Number(p.team_code)) ?? ""]));
-    const teamMatches = new Map<string, number>();
-    for (const s of stats) {
-      const team = teamOf.get(s.id) ?? "";
-      teamMatches.set(team, Math.max(teamMatches.get(team) ?? 0, Number(s.starts)));
+interface Snapshot {
+  /** Última fecha que incluye. */
+  gameweek: number;
+  stats: Row[];
+  /** Nombre del equipo en la fuente, por id de jugador. */
+  teamOf: Map<string, string>;
+}
+
+/** La foto más reciente de todos los jugadores; null si todavía no hay ninguna. */
+const latestSnapshot = (startYear: number) =>
+  getOrFetch(`jugadores:${LEAGUE}:${startYear}`, REFRESH_MS, async (): Promise<Snapshot | null> => {
+    const played = Math.max(0, ...(await currentXg(startYear)).map((m) => m.gameweek));
+    // La foto de la fecha en curso puede no estar todavía: vale la anterior.
+    for (const gameweek of [played + 1, played, played - 1].filter((n) => n >= 1 && n <= GAMEWEEKS)) {
+      const folder = `${seasonFolder(startYear)}/By Gameweek/GW${gameweek}`;
+      const stats = await fetchCsv(`${folder}/playerstats.csv`);
+      if (stats.length === 0) continue;
+      const [players, names] = await Promise.all([fetchCsv(`${folder}/players.csv`), teamNames(startYear)]);
+      const teamOf = new Map(players.map((p) => [p.player_id, names.get(Number(p.team_code)) ?? ""]));
+      return { gameweek, stats, teamOf };
     }
-    return stats
-      .filter((s) => ["i", "d", "s", "n"].includes(s.status) && teamOf.get(s.id))
-      .map((s) => {
-        const team = teamOf.get(s.id)!;
-        const chance = Number(s.chance_of_playing_next_round);
-        return {
-          team,
-          name: s.web_name,
-          reason: describeAbsence(s.status, s.news),
-          chance: s.status === "d" && chance > 0 ? chance : undefined,
-          backAt: returnDate(s.news, Date.now()),
-          goals: Number(s.goals_scored),
-          starts: Number(s.starts),
-          isKey: Number(s.starts) >= teamMatches.get(team)! / 2 || Number(s.goals_scored) >= 3,
-        };
-      });
+    return null;
+  });
+
+function statusesFrom({ stats, teamOf }: Snapshot): PlayerStatus[] {
+  const teamMatches = new Map<string, number>();
+  for (const s of stats) {
+    const team = teamOf.get(s.id) ?? "";
+    teamMatches.set(team, Math.max(teamMatches.get(team) ?? 0, Number(s.starts)));
   }
-  return [];
+  return stats
+    .filter((s) => ["i", "d", "s", "n"].includes(s.status) && teamOf.get(s.id))
+    .map((s) => {
+      const team = teamOf.get(s.id)!;
+      const chance = Number(s.chance_of_playing_next_round);
+      return {
+        team,
+        name: s.web_name,
+        reason: describeAbsence(s.status, s.news),
+        chance: s.status === "d" && chance > 0 ? chance : undefined,
+        backAt: returnDate(s.news, Date.now()),
+        goals: Number(s.goals_scored),
+        starts: Number(s.starts),
+        isKey: Number(s.starts) >= teamMatches.get(team)! / 2 || Number(s.goals_scored) >= 3,
+      };
+    });
+}
+
+export interface Scorer {
+  id: number;
+  name: string;
+  team: Team;
+  goals: number;
+  /** Goles que valían sus ocasiones. */
+  xg: number;
+  assists: number;
+  minutes: number;
+  /** Es el primero en la lista para patear penales. */
+  penalties: boolean;
+}
+
+/** Con menos que esto en todo, un jugador no aparece en ninguna de las listas. */
+const isNotable = (s: Scorer) => s.goals > 0 || s.xg >= 2 || s.assists >= 2;
+
+/** Goleadores de la Premier, del que más hizo al que menos. `null` si no hay datos. */
+export async function getScorers(
+  leagueSlug: string,
+  teams: Team[],
+  seasonDate: string
+): Promise<{ gameweek: number; players: Scorer[] } | null> {
+  if (leagueSlug !== LEAGUE) return null;
+  const snapshot = await latestSnapshot(seasonOf(seasonDate));
+  if (!snapshot) return null;
+  const players = snapshot.stats.flatMap((s): Scorer[] => {
+    const shortName = snapshot.teamOf.get(s.id);
+    const team = shortName && teams.find((t) => isTeam(shortName, t.name));
+    // "u": ya no está en la liga.
+    if (!team || s.status === "u") return [];
+    return [
+      {
+        id: Number(s.id),
+        name: s.web_name,
+        team,
+        goals: Number(s.goals_scored) || 0,
+        xg: Number(s.expected_goals) || 0,
+        assists: Number(s.assists) || 0,
+        minutes: Number(s.minutes) || 0,
+        penalties: Number(s.penalties_order) === 1,
+      },
+    ];
+  });
+  return {
+    gameweek: snapshot.gameweek,
+    players: players.filter(isNotable).sort((a, b) => b.goals - a.goals || b.assists - a.assists || b.xg - a.xg),
+  };
 }
 
 const SOON_MS = 7 * DAY_MS;
@@ -241,14 +304,15 @@ export async function getAbsences(
 ): Promise<{ home: Absence[]; away: Absence[] } | null> {
   if (fixture.leagueSlug !== LEAGUE) return null;
   const year = seasonOf(fixture.date);
-  let statuses: PlayerStatus[];
+  let snapshot: Snapshot | null;
   try {
-    statuses = await getOrFetch(`bajas:${LEAGUE}:${year}`, REFRESH_MS, () => loadStatuses(year));
+    snapshot = await latestSnapshot(year);
   } catch (err) {
     console.warn(`[premier] sin bajas: ${(err as Error).message}`);
     return null;
   }
-  if (statuses.length === 0) return null;
+  if (!snapshot) return null;
+  const statuses = statusesFrom(snapshot);
   const kickoff = Date.parse(fixture.date);
   const soon = kickoff - Date.now() < SOON_MS;
   const missing = (teamName: string, next: boolean) =>

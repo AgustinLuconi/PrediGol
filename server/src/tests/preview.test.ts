@@ -1,6 +1,6 @@
 import http from "node:http";
 import { AddressInfo } from "node:net";
-import { describeAbsence, getAbsences, parseCsv, returnDate, withXg } from "../services/premierExtras";
+import { describeAbsence, getAbsences, getScorers, parseCsv, returnDate, withXg } from "../services/premierExtras";
 import { datasetFromMatches } from "../services/historicalDataProvider";
 import { predictMatch } from "../services/predictionEngine";
 import { buildPreview } from "../services/preview";
@@ -51,10 +51,10 @@ const source = http.createServer((req, res) => {
   if (url.endsWith("By Gameweek/GW1/players.csv")) return res.end("player_id,team_code\n1,100\n2,100\n3,101\n4,101\n5,101\n6,101");
   if (url.endsWith("By Gameweek/GW1/playerstats.csv")) {
     return res.end(
-      "id,status,chance_of_playing_next_round,web_name,news,goals_scored,starts\n" +
-        '1,i,0.0,Titular,"Knee injury - Unknown return date",1,10\n2,a,,Sano,,9,10\n' +
+      "id,status,chance_of_playing_next_round,web_name,news,goals_scored,starts,expected_goals,assists,penalties_order\n" +
+        '1,i,0.0,Titular,"Knee injury - Unknown return date",1,10\n2,a,,Sano,,9,10,7.5,2,1.0\n' +
         "3,d,75.0,Duda,Hamstring injury - 75% chance of playing,0,9\n4,i,0.0,Suplente,Hip injury - Unknown return date,0,1\n" +
-        "5,u,0.0,Vendido,Has joined Juventus,5,8\n6,a,,Otro,,0,10"
+        "5,u,0.0,Vendido,Has joined Juventus,15,8,9,1,\n6,a,,Otro,,0,10"
     );
   }
   return res.writeHead(404).end();
@@ -93,6 +93,15 @@ async function main() {
   assert(preview.absences!.home.length === 1 && preview.absences!.away.length === 1, "solo cuenta titulares del plantel");
   assert(preview.absences!.away[0].chance === 75, "una duda se muestra con su probabilidad");
 
+  assert(preview.scorers!.home!.name === "Sano" && preview.scorers!.home!.penalties, "la previa trae al goleador y dice si patea los penales");
+  assert(preview.scorers!.away === undefined, "si nadie hizo goles no inventa un goleador");
+
+  const scorers = (await getScorers("premier-league", dataset.teams, played[55].date))!;
+  assert(scorers.gameweek === 1 && scorers.players[0].name === "Sano" && scorers.players[0].team.id === 1, "ordena los goleadores y los une a su equipo");
+  assert(scorers.players[0].goals === 9 && scorers.players[0].xg === 7.5, "con sus goles y el valor de sus ocasiones");
+  assert(!scorers.players.some((p) => p.name === "Vendido" || p.name === "Otro"), "sin los que se fueron de la liga ni los que no hicieron nada");
+  assert((await getScorers("la-liga", dataset.teams, played[55].date)) === null, "sin fuente no hay goleadores");
+
   const far = await getAbsences(later, { home: false, away: false });
   assert(far!.home.length === 0 && far!.away.length === 0, "en un partido lejano no supone que siguen lesionados");
   assert((await getAbsences({ ...fixture, leagueSlug: "la-liga" }, { home: true, away: true })) === null, "sin fuente de bajas no dice que no hay");
@@ -101,7 +110,7 @@ async function main() {
   down = true;
   assert((await withXg("premier-league", played)).every((m) => !m.xg), "si la fuente se cae, sigue solo con los goles");
   const plain = await buildPreview({ ...dataset, played }, fixture, prediction);
-  assert(plain.absences === null && plain.points.length > 0, "y la previa sale igual, sin bajas");
+  assert(plain.absences === null && plain.scorers === null && plain.points.length > 0, "y la previa sale igual, sin bajas");
   source.close();
 }
 

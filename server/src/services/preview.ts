@@ -1,5 +1,5 @@
 import { Fixture, PlayedMatch, PredictionResult, TeamStats } from "../types";
-import { Absence, getAbsences } from "./premierExtras";
+import { Absence, Scorer, getAbsences, getScorers } from "./premierExtras";
 import type { LeagueDataset } from "./dataProvider";
 
 /**
@@ -15,6 +15,8 @@ export interface Preview {
   meetings: PlayedMatch[];
   /** `null` si no hay datos de esa competición. */
   absences: { home: Absence[]; away: Absence[] } | null;
+  /** El máximo goleador de cada equipo. `null` si no hay datos de esa competición. */
+  scorers: { home?: Scorer; away?: Scorer } | null;
 }
 
 /** Con menos ventaja que esto, el partido se cuenta como parejo. */
@@ -124,6 +126,9 @@ export async function buildPreview(dataset: LeagueDataset, fixture: Fixture, pre
     away: isNext(away.id),
   });
 
+  const scorers = await getScorers(fixture.leagueSlug, [fixture.homeTeam, fixture.awayTeam], fixture.date).catch(() => null);
+  const topOf = (id: number) => scorers?.players.find((p) => p.team.id === id && p.goals > 0);
+
   const points = { home: teamPoints(home, dataset), away: teamPoints(away, dataset) };
   const missing = {
     home: absences && describeAbsences(absences.home, home.name),
@@ -135,7 +140,7 @@ export async function buildPreview(dataset: LeagueDataset, fixture: Fixture, pre
     venueEdge >= 0.1 ? `${home.name} juega de local, que en esta competición vale unos ${decimal(venueEdge)} goles por partido.` : null;
   const items = (...parts: (string | null)[]) => parts.filter((p): p is string => Boolean(p)).slice(0, MAX_ITEMS);
 
-  const base = { meetings: lastMeetings(dataset.played ?? [], home.id, away.id), absences, summary };
+  const base = { meetings: lastMeetings(dataset.played ?? [], home.id, away.id), absences, summary, scorers: scorers && { home: topOf(home.id), away: topOf(away.id) } };
   if (Math.abs(homeWin - awayWin) < EVEN_MARGIN) {
     return {
       ...base,

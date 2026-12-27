@@ -56,13 +56,14 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
   puntos que quita la liga; las promociones y los reducidos no están contados.
 - **Previa de cada partido** (`src/services/preview.ts`): por qué el modelo ve favorito a un equipo, qué puede
   complicarlo, los últimos cruces y las bajas. Se arma con reglas sobre los datos, sin inteligencia artificial.
-- **Ocasiones y bajas de la Premier** (`src/services/premierExtras.ts`): de
+- **Ocasiones, bajas y goleadores de la Premier** (`src/services/premierExtras.ts`): de
   [FPL Core Insights](https://github.com/olbauday/FPL-Core-Insights), gratis y sin clave. Su autor permite usarlo en
   sitios web y pide un enlace, que está en el pie. El modelo mezcla los goles con la calidad de las ocasiones (xG).
   La mejora es chica: en siete temporadas (2.070 partidos) pasa de 51,8% a 52,8% de aciertos, y en algunas no
   acierta más. Lo que mejora siempre son las probabilidades: el error (log loss) bajó en las siete. De esos
   partidos, 1.344 se usaron para elegir cuánto pesa el xG. Las bajas se muestran, pero no cambian las
-  probabilidades. Si la fuente falla, el modelo sigue solo con los goles.
+  probabilidades. Los goleadores se actualizan al cerrar cada fecha; las asistencias siguen el criterio del juego
+  oficial Fantasy Premier League, que puede contar más que otras tablas. Si la fuente falla, el modelo sigue solo con los goles.
 - **Varias fuentes de datos** (`src/services/dataProvider.ts`), en orden de preferencia:
   1. **Historial local (`historical`)**: si poblaste la base de datos con
      `npm run ingest` (ver más abajo), las estadísticas de cada equipo se
@@ -286,6 +287,7 @@ partidos recientes por sobre los viejos.
 | GET | `/api/leagues/:slug/fixtures/:id/predict` | Predicción de un partido puntual |
 | GET | `/api/leagues/:slug/simulate?home=ID&away=ID` | Predicción de un cruce hipotético entre dos equipos |
 | GET | `/api/leagues/:slug/results` | Últimos resultados con lo que decía el modelo, y su porcentaje de aciertos (`?ids=1,2` para partidos puntuales) |
+| GET | `/api/leagues/:slug/scorers` | Goleadores (solo Premier League) |
 | GET | `/api/leagues/:slug/standings` | Tabla de posiciones y proyección |
 | GET | `/api/leagues/:slug/predictions` | Predicciones de todos los próximos partidos |
 | GET | `/api/leagues/:slug/history-status` | Estado del historial ingerido (partidos y temporadas guardadas) |

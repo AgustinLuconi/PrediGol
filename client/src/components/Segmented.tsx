@@ -27,6 +27,12 @@ export default function Segmented<T extends string>({ label, options, value, onC
     observer.observe(el);
     // El ancho del texto cambia cuando termina de cargar la tipografía.
     document.fonts?.ready.then(measure);
+    // Si las opciones no entran a lo ancho, la elegida queda a la vista.
+    const strip = el.parentElement;
+    const active = el.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (strip && active && strip.scrollWidth > strip.clientWidth) {
+      strip.scrollTo({ left: active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2 });
+    }
     return () => observer.disconnect();
   }, [value]);
 

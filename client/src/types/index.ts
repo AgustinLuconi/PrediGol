@@ -148,4 +148,16 @@ export interface MatchPreview {
   points: { title: string; items: string[] }[];
   meetings: PlayedMatch[];
   absences: { home: Absence[]; away: Absence[] } | null;
+  scorers: { home?: Scorer; away?: Scorer } | null;
+}
+
+export interface Scorer {
+  id: number;
+  name: string;
+  team: Team;
+  goals: number;
+  xg: number;
+  assists: number;
+  minutes: number;
+  penalties: boolean;
 }

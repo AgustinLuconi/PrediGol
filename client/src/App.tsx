@@ -88,7 +88,7 @@ export default function App() {
               </a>{" "}
               y{" "}
               <a href="https://github.com/olbauday/FPL-Core-Insights" className="underline underline-offset-4 hover:text-tinta">
-                FPL Core Insights (ocasiones y bajas de la Premier)
+                FPL Core Insights (ocasiones, bajas y goleadores de la Premier)
               </a>
               .
             </p>
