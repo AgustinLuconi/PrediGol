@@ -5,13 +5,14 @@ import { summarize } from "../services/modelEvaluation";
 import { predictMatch } from "../services/predictionEngine";
 import { isFootballDataAvailable } from "../services/footballDataClient";
 import { isLiveModeAvailable } from "../services/apiFootballClient";
+import { isDatabaseConfigured } from "../groups/database";
 import { getHistoryStatus } from "../services/historicalDataProvider";
 import { TeamStats } from "../types";
 
 export const apiRouter = Router();
 
 apiRouter.get("/health", (_req, res) => {
-  res.json({ status: "ok", liveMode: isLiveModeAvailable(), footballData: isFootballDataAvailable() });
+  res.json({ status: "ok", liveMode: isLiveModeAvailable(), footballData: isFootballDataAvailable(), groups: isDatabaseConfigured() });
 });
 
 apiRouter.get("/leagues", (_req, res) => {

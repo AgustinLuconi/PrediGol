@@ -16,6 +16,10 @@ services:
       # Render la pide al crear el servicio. Nunca escribirla en este archivo.
       - key: FOOTBALL_DATA_KEY
         sync: false
+      # Base de datos del Prode con amigos (https://neon.com). Opcional: sin ella,
+      # el resto de la app funciona igual.
+      - key: DATABASE_URL
+        sync: false
       # Los escudos son marcas de los clubes: en la versión pública van los neutros.
       - key: SHOW_TEAM_LOGOS
         value: "false"

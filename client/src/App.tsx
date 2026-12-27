@@ -9,6 +9,9 @@ import { useFollowed } from "./hooks/storage";
 import { useAsync } from "./hooks/useAsync";
 import { Route, href, useRoute } from "./hooks/useRoute";
 import CompetitionScreen from "./screens/CompetitionScreen";
+import EnterScreen from "./screens/EnterScreen";
+import GroupScreen from "./screens/GroupScreen";
+import GroupsScreen from "./screens/GroupsScreen";
 import HomeScreen from "./screens/HomeScreen";
 import ModelScreen from "./screens/ModelScreen";
 import ProdeScreen from "./screens/ProdeScreen";
@@ -31,7 +34,7 @@ export default function App() {
   const wanted = "league" in route ? route.league : undefined;
   const league =
     leagues.find((l) => l.slug === wanted) ?? leagues.find((l) => l.slug === followed[0]) ?? leagues[0];
-  const withLeagues = route.screen !== "inicio" && route.screen !== "modelo";
+  const withLeagues = ["competicion", "equipo", "simulador", "prode"].includes(route.screen);
 
   return (
     <div className="min-h-screen">
@@ -105,6 +108,12 @@ function Screen({ route, league, leagues }: { route: Route; league: LeagueConfig
       return <ProdeScreen key={league.slug} league={league} />;
     case "equipo":
       return <TeamScreen league={league} teamId={route.team} />;
+    case "grupos":
+      return <GroupsScreen leagues={leagues} />;
+    case "grupo":
+      return <GroupScreen key={route.code} code={route.code} leagues={leagues} />;
+    case "entrar":
+      return <EnterScreen token={route.token} />;
     case "modelo":
       return null;
   }

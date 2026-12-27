@@ -3,6 +3,7 @@ import path from "node:path";
 import compression from "compression";
 import cors from "cors";
 import express, { NextFunction, Request, Response } from "express";
+import { createGroupsRouter } from "./groups/routes";
 import { apiRouter } from "./routes/api";
 import { NoDataError } from "./services/dataProvider";
 
@@ -28,6 +29,7 @@ export function createApp(clientDir = CLIENT_DIR) {
   if (!production) app.use(cors());
 
   app.use("/api", apiRouter);
+  app.use("/api/prode", createGroupsRouter());
   app.use("/api", (req, res) => {
     res.status(404).json({ error: `Ruta no encontrada: ${req.method} ${req.originalUrl}` });
   });
@@ -56,7 +58,7 @@ export function createApp(clientDir = CLIENT_DIR) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof NoDataError) return res.status(503).json({ error: err.message });
-    if (err.status && err.status < 500) return res.status(err.status).json({ error: "No encontrado" });
+    if (err.status && err.status < 500) return res.status(err.status).json({ error: err.status === 404 ? "No encontrado" : "Pedido inválido" });
     console.error(err);
     res.status(500).json({ error: "Error interno del servidor", ...(production ? {} : { detail: err.message }) });
   });

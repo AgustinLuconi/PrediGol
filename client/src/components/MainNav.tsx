@@ -18,9 +18,14 @@ export default function MainNav({ route, league, bottom }: Props & { bottom?: bo
     { screen: "inicio", label: "Inicio", to: { screen: "inicio" } },
     { screen: "competicion", label: "Competiciones", to: { screen: "competicion", league, tab: "partidos" } },
     { screen: "simulador", label: "Simulador", to: { screen: "simulador", league } },
-    { screen: "prode", label: "Mi Prode", to: { screen: "prode", league } },
+    { screen: "prode", label: "Prode", to: { screen: "prode", league } },
   ];
-  const current = route.screen === "equipo" ? "competicion" : route.screen;
+  const current =
+    route.screen === "equipo"
+      ? "competicion"
+      : ["grupos", "grupo", "entrar"].includes(route.screen)
+        ? "prode"
+        : route.screen;
 
   if (bottom) {
     return (

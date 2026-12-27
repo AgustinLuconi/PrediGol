@@ -1,0 +1,146 @@
+import http from "node:http";
+import { AddressInfo } from "node:net";
+import { PGlite } from "@electric-sql/pglite";
+import { Database, useDatabase } from "../groups/database";
+import { pointsFor, rank } from "../groups/scoring";
+
+const DAY = 86_400_000;
+const team = (id: number) => ({ id, name: `Equipo ${id}` });
+const provider = http.createServer((req, res) => {
+  if (!req.url?.startsWith("/competitions/PL/")) return res.writeHead(403).end("{}");
+  const matches = Array.from({ length: 80 }, (_, i) => ({
+    id: i + 1,
+    utcDate: new Date(Date.now() + (i - 69.5) * DAY).toISOString(),
+    status: i < 70 ? "FINISHED" : "TIMED",
+    season: { startDate: "2026-08-01" },
+    homeTeam: team((i % 4) + 1),
+    awayTeam: team(((i + 1) % 4) + 1),
+    score: { duration: "REGULAR", fullTime: i < 70 ? { home: i % 3, away: i % 2 } : { home: null, away: null } },
+  }));
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify({ matches }));
+});
+
+function assert(condition: boolean, message: string) {
+  if (!condition) {
+    console.error(`FALLÓ: ${message}`);
+    process.exitCode = 1;
+  } else {
+    console.log(`OK: ${message}`);
+  }
+}
+
+const listen = (server: http.Server) =>
+  new Promise<string>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`))
+  );
+
+// --- Puntaje ---
+const s = (home: number, away: number) => ({ home, away });
+assert(pointsFor(s(2, 1), s(2, 1)) === 3, "marcador exacto: 3 puntos");
+assert(pointsFor(s(1, 0), s(3, 1)) === 1 && pointsFor(s(0, 0), s(2, 2)) === 1, "solo el resultado: 1 punto");
+assert(pointsFor(s(1, 0), s(0, 1)) === 0 && pointsFor(s(1, 1), s(1, 0)) === 0, "resultado errado: 0 puntos");
+const row = (name: string, points: number, exact: number) => ({ id: 1, name, points, exact, played: 1 });
+assert(
+  rank([row("A", 3, 0), row("B", 5, 1), row("C", 3, 1), row("D", 3, 0)]).map((r) => r.name + r.position).join() === "B1,C2,A3,D3",
+  "ordena por puntos y exactos, y comparte el puesto en un empate"
+);
+
+async function main() {
+  const providerUrl = await listen(provider);
+  Object.assign(process.env, { NODE_ENV: "production", FOOTBALL_DATA_KEY: "clave", FOOTBALL_DATA_URL: providerUrl, OPENFOOTBALL_URL: `${providerUrl}/nada` });
+  delete process.env.API_FOOTBALL_KEY;
+  delete process.env.DATABASE_URL;
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { createApp } = require("../app");
+  const server = http.createServer(createApp("/no-existe"));
+  const base = await listen(server);
+
+  const call = async (method: string, path: string, token?: string, body?: unknown, ip = "1.1.1.1") => {
+    const res = await fetch(`${base}/api/prode${path}`, {
+      method,
+      headers: { "content-type": "application/json", "cf-connecting-ip": ip, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+
+  assert((await call("GET", "/me")).status === 503, "sin base de datos avisa que no está activado");
+  const db = new PGlite();
+  useDatabase(db as unknown as Database);
+
+  // --- Crear y entrar ---
+  assert((await call("POST", "/groups", undefined, { name: "x", leagues: ["premier-league"], playerName: "Ana" })).status === 400, "rechaza un nombre de grupo corto");
+  assert((await call("POST", "/groups", undefined, { name: "Los pibes", leagues: ["inventada"], playerName: "Ana" })).status === 400, "rechaza competiciones que no existen");
+  const created = await call("POST", "/groups", undefined, { name: "  Los   pibes ", leagues: ["premier-league"], playerName: "Ana" });
+  const ana = created.body.token as string;
+  const code = created.body.code as string;
+  assert(created.status === 200 && ana.length >= 32 && /^[a-z2-9]{10}$/.test(code), "crea un grupo y entrega el enlace personal");
+  const stored = await db.query<{ token_hash: string }>("SELECT token_hash FROM players");
+  assert(!JSON.stringify(stored.rows).includes(ana), "la base no guarda el enlace, solo su hash");
+  const preview = await call("GET", `/groups/${code}/preview`);
+  assert(preview.body.name === "Los pibes" && preview.body.members === 1 && !JSON.stringify(preview.body).includes("Ana"), "la invitación no muestra quiénes juegan");
+  assert((await call("POST", `/groups/${code}/join`, undefined, { playerName: "ANA" })).status === 409, "no permite dos nombres iguales");
+  assert((await call("POST", `/groups/${code}/join`, undefined, { playerName: "Ana\u200b" })).status === 409, "ni disimulados con caracteres invisibles");
+  assert((await call("POST", `/groups/${code}/join`, undefined, { playerName: "el modelo" })).status === 409, "ni hacerse pasar por el modelo");
+  const beto = (await call("POST", `/groups/${code}/join`, undefined, { playerName: "Beto" })).body.token as string;
+  const outsider = (await call("POST", "/groups", undefined, { name: "Otro grupo", leagues: ["la-liga"], playerName: "Zoe" })).body.token as string;
+
+  // --- Permisos ---
+  assert((await call("GET", `/groups/${code}`)).status === 401, "sin enlace personal no se ve el grupo");
+  assert((await call("GET", `/groups/${code}`, "falso")).status === 401, "un enlace inventado no entra");
+  assert((await call("GET", `/groups/${code}`, outsider)).status === 403, "quien no es del grupo no lo ve");
+
+  // --- Pronosticar ---
+  const view = (await call("GET", `/groups/${code}`, ana)).body;
+  const [first, second] = view.upcoming;
+  assert(view.upcoming.length === 10 && first.model !== null, "lista los próximos partidos con el pronóstico del modelo");
+  assert(view.standings.general.some((r: any) => r.id === "modelo"), "el modelo participa de la tabla");
+  const save = (token: string, matchId: number, home: number | null, away: number | null = null) => call("PUT", "/picks", token, { picks: [{ matchId, home, away }] });
+  assert((await save(ana, first.id, 2, 1)).body.saved.length === 1, "guarda un pronóstico");
+  assert((await save(ana, first.id, 3, 1)).status === 200, "y permite cambiarlo antes del partido");
+  assert((await save(ana, first.id, -1, 1)).status === 400 && (await save(ana, first.id, 1.5, 1)).status === 400, "rechaza goles inválidos");
+  assert((await save(outsider, first.id, 1, 1)).status === 409, "no se pronostica en una competición ajena a tus grupos");
+  await save(beto, first.id, 1, 0);
+  await save(beto, second.id, 0, 0);
+  const hidden = (await call("GET", `/groups/${code}`, ana)).body;
+  assert(hidden.upcoming[0].picked === 2 && hidden.upcoming[0].pick.home === 3, "muestra cuántos pronosticaron y tu pronóstico");
+  assert(hidden.upcoming[1].pick === null && hidden.started.length === 0 && hidden.upcoming[1].picked === 1 && !("picks" in hidden.upcoming[1]), "no revela pronósticos ajenos antes del partido");
+  assert((await save(beto, second.id, null)).body.saved.length === 1, "permite borrar un pronóstico");
+
+  // --- Empieza y termina el partido ---
+  await db.query("UPDATE groups SET created_at = now() - interval '30 days'");
+  await db.query("UPDATE matches SET kickoff = now() - interval '1 minute' WHERE id = $1", [first.id]);
+  assert((await save(ana, first.id, 0, 0)).status === 409, "empezado el partido, el pronóstico queda cerrado");
+  assert((await save(ana, first.id, null)).status === 200 && (await db.query("SELECT 1 FROM picks WHERE match_id = $1", [first.id])).rows.length === 2, "y tampoco se puede borrar");
+  const live = (await call("GET", `/groups/${code}`, ana)).body.started[0];
+  assert(live.id === first.id && live.result === null && live.picks.find((p: any) => p.name === "Beto").pick.home === 1, "al empezar se ven los pronósticos de todos");
+  await db.query("UPDATE matches SET home_goals = 3, away_goals = 1 WHERE id = $1", [first.id]);
+  const table = (await call("GET", `/groups/${code}`, beto)).body.standings;
+  const of = (list: any[], name: string) => list.find((r) => r.name === name);
+  assert(of(table.general, "Ana").points === 3 && of(table.general, "Ana").exact === 1, "suma 3 puntos por el exacto");
+  assert(of(table.general, "Beto").points === 1, "suma 1 punto por el resultado");
+  assert(of(table.general, "El modelo").played > 1 && of(table.semana, "El modelo").played < of(table.general, "El modelo").played, "separa la última semana del total");
+
+  // --- Salir ---
+  const ids = (await call("GET", `/groups/${code}`, ana)).body;
+  const betoId = of(ids.standings.general, "Beto").id;
+  assert((await call("DELETE", `/groups/${code}/members/${ids.me.id}`, beto)).status === 403, "un participante no puede sacar a otro");
+  assert((await call("DELETE", `/groups/${code}/members/${ids.me.id}`, ana)).status === 200, "quien creó el grupo puede irse");
+  assert((await call("GET", `/groups/${code}`, beto)).body.group.ownerId === betoId, "y el grupo pasa a quien sigue");
+  assert((await call("DELETE", "/me", beto)).status === 200 && (await call("GET", "/me", beto)).status === 401, "se puede borrar todo lo propio");
+  assert((await call("GET", `/groups/${code}/preview`)).status === 404, "un grupo sin nadie se borra");
+
+  // --- Abuso ---
+  let last = 0;
+  for (let i = 0; i < 12; i++) last = (await call("POST", "/groups", undefined, {}, "9.9.9.9")).status;
+  assert(last === 429, "limita la creación de grupos por visitante");
+  assert((await call("POST", "/groups", undefined, {}, "8.8.8.8")).status === 400, "sin afectar a los demás");
+
+  server.close();
+  provider.close();
+  await db.close();
+  console.log("\nPruebas del Prode con amigos finalizadas.");
+}
+
+main();

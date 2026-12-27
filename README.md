@@ -81,6 +81,10 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
   el marcador con las probabilidades del modelo.
 - **Mi Prode**: tus pronósticos L/E/V, comparados con el modelo, y un punto por cada acierto cuando se juega
   el partido. Se guardan en el navegador.
+- **Prode con amigos**: grupos por invitación con pronóstico del marcador (3 puntos el exacto, 1 el resultado),
+  tabla de posiciones y el modelo como un participante más. Cada persona entra con un enlace personal, sin
+  contraseña ni mail; en la base se guarda solo su nombre, el hash de ese enlace y sus pronósticos. Los
+  pronósticos ajenos se ven recién cuando empieza el partido (`server/src/groups/`).
 - **Resultados**: partidos jugados, con lo que decía el modelo antes de cada uno y cuánto acierta.
 - **Ficha de equipo**: ataque y defensa de local y visitante contra el promedio, posición en la
   competición y próximo partido.
@@ -221,6 +225,16 @@ El archivo `render.yaml` la deja lista para el plan gratuito de [Render](https:/
 
 En el plan gratuito, el servicio se duerme tras 15 minutos sin visitas y la siguiente tarda cerca de un minuto.
 
+### Activar el Prode con amigos
+
+Necesita una base PostgreSQL. La gratuita de [Neon](https://neon.com) alcanza:
+
+1. Creá un proyecto en Neon y copiá la dirección de conexión (empieza con `postgresql://`).
+2. En Render, abrí el servicio `predigol` > **Environment** y agregá `DATABASE_URL` con esa dirección.
+3. Guardá. Las tablas se crean solas la primera vez que alguien entra.
+
+La dirección incluye la contraseña de la base: va solo en Render o en tu `.env`, nunca en el repositorio.
+
 Condiciones de football-data.org a respetar: el crédito del pie de página tiene que quedar visible, y los
 escudos de los clubes necesitan permiso para publicarse (`SHOW_TEAM_LOGOS=false` usa escudos neutros).
 
@@ -248,6 +262,8 @@ partidos recientes por sobre los viejos.
 | GET | `/api/leagues/:slug/results` | Últimos resultados con lo que decía el modelo, y su porcentaje de aciertos (`?ids=1,2` para partidos puntuales) |
 | GET | `/api/leagues/:slug/predictions` | Predicciones de todos los próximos partidos |
 | GET | `/api/leagues/:slug/history-status` | Estado del historial ingerido (partidos y temporadas guardadas) |
+
+El Prode con amigos usa `/api/prode` (`me`, `groups`, `picks`), con el enlace personal en `Authorization: Bearer`.
 
 ## Notas
 
