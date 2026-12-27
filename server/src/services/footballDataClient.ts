@@ -23,6 +23,9 @@ const CODES: Record<string, string> = {
   "serie-a": "SA",
   bundesliga: "BL1",
   "ligue-1": "FL1",
+  eredivisie: "DED",
+  "primeira-liga": "PPL",
+  championship: "ELC",
   brasileirao: "BSA",
   "champions-league": "CL",
   mundial: "WC",
@@ -66,6 +69,8 @@ export interface ApiMatch {
   utcDate: string;
   status: string;
   matchday?: number | null;
+  /** REGULAR_SEASON, PLAYOFFS... */
+  stage?: string;
   venue?: string | null;
   season?: { startDate?: string };
   homeTeam: ApiTeam;
@@ -113,6 +118,7 @@ export function parseMatches(slug: string, current: ApiMatch[], previous: ApiMat
   };
   const teams = new Map<number, Team>();
   const fixtures: Fixture[] = [];
+  const regular = { teams: new Map<number, Team>(), played: [] as PlayedMatch[] };
   const played: PlayedMatch[] = [];
 
   const read = (m: ApiMatch, isCurrent: boolean) => {
@@ -125,6 +131,11 @@ export function parseMatches(slug: string, current: ApiMatch[], previous: ApiMat
       teams.set(homeTeam.id, homeTeam);
       teams.set(awayTeam.id, awayTeam);
     }
+    const isRegular = isCurrent && (!m.stage || m.stage === "REGULAR_SEASON");
+    if (isRegular) {
+      regular.teams.set(homeTeam.id, homeTeam);
+      regular.teams.set(awayTeam.id, awayTeam);
+    }
     // El modelo estima 90 minutos: si hubo alargue se usa el resultado reglamentario.
     const ninety = m.score.regularTime ?? m.score.fullTime;
     if (m.status === "FINISHED" && ninety.home !== null && ninety.away !== null) {
@@ -134,7 +145,12 @@ export function parseMatches(slug: string, current: ApiMatch[], previous: ApiMat
       else if (m.score.duration === "EXTRA_TIME" && extraTime) {
         extra = `${ninety.home + (extraTime.home ?? 0)}-${ninety.away + (extraTime.away ?? 0)} en el alargue`;
       }
-      played.push({ id: m.id, date: m.utcDate, round, homeTeam, awayTeam, homeGoals: ninety.home, awayGoals: ninety.away, extra });
+      const match = { id: m.id, date: m.utcDate, round, homeTeam, awayTeam, homeGoals: ninety.home, awayGoals: ninety.away, extra };
+      played.push(match);
+      if (isRegular) regular.played.push(match);
+    } else if (isRegular && m.status === "AWARDED" && ninety.home !== null && ninety.away !== null) {
+      // Resuelto en un escritorio: vale para la tabla, pero no dice nada del juego.
+      regular.played.push({ id: m.id, date: m.utcDate, round, homeTeam, awayTeam, homeGoals: ninety.home, awayGoals: ninety.away });
     } else if (isCurrent && UPCOMING.has(m.status) && Date.parse(m.utcDate) > now.getTime()) {
       fixtures.push({
         id: m.id,
@@ -153,7 +169,12 @@ export function parseMatches(slug: string, current: ApiMatch[], previous: ApiMat
   current.forEach((m) => read(m, true));
 
   const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date);
-  return { teams: [...teams.values()], fixtures: fixtures.sort(byDate), played: played.sort(byDate) };
+  return {
+    teams: [...teams.values()],
+    fixtures: fixtures.sort(byDate),
+    played: played.sort(byDate),
+    regular: { teams: [...regular.teams.values()], played: regular.played.sort(byDate) },
+  };
 }
 
 /** Lo que usa el modelo de una temporada terminada. */
@@ -230,4 +251,37 @@ export async function fetchFootballData(slug: string, now = new Date()): Promise
   const season = parseMatches(slug, current, previous, now);
   if (slug === "champions-league") season.domestic = await fetchDomestic(season.teams, now);
   return season;
+}
+
+interface ApiStandings {
+  standings?: { type?: string; table?: { team: ApiTeam; won: number; draw: number; points: number }[] }[];
+}
+
+/**
+ * Puntos que la liga quitó o sumó a cada equipo por sanciones: la diferencia
+ * entre los puntos oficiales y los ganados en la cancha. `null` si no se pudo
+ * averiguar.
+ */
+export function fetchPointAdjustments(slug: string): Promise<Map<number, number> | null> {
+  const code = CODES[slug];
+  if (!code || !isFootballDataAvailable()) return Promise.resolve(null);
+  return getOrFetch(`football-data-standings:${code}`, CACHE_TTL_MS, async () => {
+    try {
+      await takeTurn();
+      const { data } = await axios.get<ApiStandings>(`${BASE_URL}/competitions/${code}/standings`, {
+        timeout: 15_000,
+        headers: { "X-Auth-Token": apiKey() },
+      });
+      const table = data.standings?.find((s) => s.type === "TOTAL")?.table ?? [];
+      const found = new Map<number, number>();
+      for (const { team, won, draw, points } of table) {
+        const difference = points - (3 * won + draw);
+        if (team.id && Number.isFinite(difference) && difference !== 0) found.set(team.id, difference);
+      }
+      return found;
+    } catch (err) {
+      console.warn(`[football-data] ${code} sin tabla oficial: ${(err as Error).message}`);
+      return null;
+    }
+  });
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { prefersReducedMotion } from "./useMediaQuery";
 
-export type Tab = "partidos" | "resultados" | "equipos";
+export type Tab = "partidos" | "tabla" | "resultados" | "equipos";
 
 export type Route =
   | { screen: "inicio" }
@@ -53,7 +53,7 @@ function parse(hash: string): Route {
   if (m) return { screen: "equipo", league: m[1], team: Number(m[2]) };
   m = hash.match(/^partido-(.+)-(\d+)$/);
   if (m) return { screen: "competicion", league: m[1], tab: "partidos", match: Number(m[2]) };
-  m = hash.match(/^(.+)-(equipos|resultados)$/);
+  m = hash.match(/^(.+)-(equipos|resultados|tabla)$/);
   if (m) return { screen: "competicion", league: m[1], tab: m[2] as Tab };
   return { screen: "competicion", league: hash, tab: "partidos" };
 }

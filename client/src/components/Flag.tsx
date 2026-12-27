@@ -15,12 +15,29 @@ const cup = (d: string) => (
   </>
 );
 
+const ENGLAND = (
+  <>
+    <path fill="#fff" d="M0 0h24v16H0z" />
+    <path fill="#ce1124" d="M10.5 0h3v16h-3zM0 6.5h24v3H0z" />
+  </>
+);
+
 /** Dibujadas en SVG porque los emojis de bandera no se ven en Windows. */
 const FLAGS: Record<string, ReactNode> = {
-  "premier-league": (
+  "premier-league": ENGLAND,
+  championship: ENGLAND,
+  eredivisie: (
     <>
-      <path fill="#fff" d="M0 0h24v16H0z" />
-      <path fill="#ce1124" d="M10.5 0h3v16h-3zM0 6.5h24v3H0z" />
+      <path fill="#ae1c28" d="M0 0h24v5.34H0z" />
+      <path fill="#fff" d="M0 5.33h24v5.34H0z" />
+      <path fill="#21468b" d="M0 10.66h24V16H0z" />
+    </>
+  ),
+  "primeira-liga": (
+    <>
+      <path fill="#060" d="M0 0h9.600v16H0z" />
+      <path fill="#d00" d="M9.600 0H24v16H9.600z" />
+      <circle fill="#ffe000" cx="9.600" cy="8" r="2.800" />
     </>
   ),
   "la-liga": (

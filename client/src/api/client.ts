@@ -1,4 +1,4 @@
-import { DataSource, Fixture, LeagueConfig, MatchEvaluation, MatchPrediction, MatchPreview, ModelAccuracy, PredictionResult, Team, TeamStats } from "../types";
+import { DataSource, Fixture, LeagueConfig, MatchEvaluation, MatchPrediction, MatchPreview, ModelAccuracy, PredictionResult, Standings, Team, TeamStats } from "../types";
 
 const BASE_URL = "/api";
 
@@ -31,6 +31,10 @@ export function getTeams(leagueSlug: string): Promise<{
   teams: (Team & { stats: TeamStats | null })[];
 }> {
   return request(`/leagues/${leagueSlug}/teams`);
+}
+
+export function getStandings(leagueSlug: string): Promise<Standings> {
+  return request(`/leagues/${leagueSlug}/standings`);
 }
 
 export function getPrediction(

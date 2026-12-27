@@ -112,6 +112,28 @@ export interface MatchPrediction {
 
 export type TeamWithStats = Team & { stats: TeamStats | null };
 
+export interface Standings {
+  source: DataSource;
+  resultsUntil?: string;
+  zones: { label: string; short: string; from: number; to: number }[];
+  note?: string;
+  remaining: number;
+  rows: {
+    team: Team;
+    position: number;
+    played: number;
+    won: number;
+    drawn: number;
+    lost: number;
+    scored: number;
+    conceded: number;
+    points: number;
+    adjustment: number;
+    expectedPoints?: number;
+    chances?: number[];
+  }[];
+}
+
 export interface Absence {
   name: string;
   reason: string;

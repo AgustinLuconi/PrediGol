@@ -31,13 +31,13 @@ export default function Segmented<T extends string>({ label, options, value, onC
   }, [value]);
 
   return (
-    <div ref={root} role="group" aria-label={label} className={`relative isolate flex ${tabs ? "gap-5" : "w-max"}`}>
+    <div ref={root} role="group" aria-label={label} className={`relative isolate flex ${tabs ? "gap-4 sm:gap-5" : "w-max"}`}>
       {options.map((option) => (
         <button
           key={option.value}
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className={`h-11 whitespace-nowrap font-semibold transition-colors ${tabs ? "text-[17px]" : "px-3.5 text-[15px]"} ${
+          className={`h-11 whitespace-nowrap font-semibold transition-colors ${tabs ? "text-base min-[360px]:text-[17px]" : "px-3.5 text-[15px]"} ${
             option.value === value ? "text-tinta" : "text-suave hover:text-tinta"
           }`}
         >

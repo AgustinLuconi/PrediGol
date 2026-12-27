@@ -12,6 +12,7 @@ Cubre las siguientes competiciones:
 - 🇩🇪 Bundesliga (Alemania)
 - 🇫🇷 Ligue 1 (Francia)
 - 🇦🇷 Liga Profesional Argentina
+- 🇳🇱 Eredivisie, 🇵🇹 Primeira Liga y 🏴󠁧󠁢󠁥󠁮󠁧󠁿 Championship
 - 🇧🇷 Brasileirão Série A
 - ⭐ UEFA Champions League
 - 🏆 CONMEBOL Libertadores
@@ -49,6 +50,10 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
 
   En la Champions (342 partidos de 2024-25 y 2025-26) pasó de 57,3% a 58,8%. También se probó corregir los
   empates (Dixon-Coles) y sumar la racha reciente: no mejoraban, así que quedaron afuera.
+- **Tabla y proyección** (`src/services/standings.ts`): posiciones de cada liga, con sus desempates, y la chance de
+  salir campeón, terminar arriba o descender. Juega 5.000 veces los partidos que faltan. Comprobado en 33 temporadas:
+  lo que marcaba más de 80% se cumplió entre el 88% y el 98% de las veces. Con football-data.org descuenta los
+  puntos que quita la liga; las promociones y los reducidos no están contados.
 - **Previa de cada partido** (`src/services/preview.ts`): por qué el modelo ve favorito a un equipo, qué puede
   complicarlo, los últimos cruces y las bajas. Se arma con reglas sobre los datos, sin inteligencia artificial.
 - **Ocasiones y bajas de la Premier** (`src/services/premierExtras.ts`): de
@@ -162,6 +167,7 @@ La app prueba las fuentes en este orden y usa la primera que tenga datos de la c
 |---|---|---|
 | Premier League, La Liga, Serie A, Bundesliga, Ligue 1 | Sí | Sí |
 | Brasileirão, Mundial | Sí | Sí |
+| Eredivisie, Primeira Liga, Championship | Sí | Sí |
 | Champions League | No | Sí |
 | Liga Profesional Argentina, Libertadores | No | No |
 
@@ -280,6 +286,7 @@ partidos recientes por sobre los viejos.
 | GET | `/api/leagues/:slug/fixtures/:id/predict` | Predicción de un partido puntual |
 | GET | `/api/leagues/:slug/simulate?home=ID&away=ID` | Predicción de un cruce hipotético entre dos equipos |
 | GET | `/api/leagues/:slug/results` | Últimos resultados con lo que decía el modelo, y su porcentaje de aciertos (`?ids=1,2` para partidos puntuales) |
+| GET | `/api/leagues/:slug/standings` | Tabla de posiciones y proyección |
 | GET | `/api/leagues/:slug/predictions` | Predicciones de todos los próximos partidos |
 | GET | `/api/leagues/:slug/history-status` | Estado del historial ingerido (partidos y temporadas guardadas) |
 
