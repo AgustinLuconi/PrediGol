@@ -91,5 +91,6 @@ export const previewGroup = (code: string) => request<GroupSummary>("GET", `/gro
 export const joinGroup = (code: string, playerName?: string) => request<Joined>("POST", `/groups/${code}/join`, { playerName });
 export const getGroup = (code: string) => request<GroupDetail>("GET", `/groups/${code}`);
 export const leaveGroup = (code: string, memberId: number) => request("DELETE", `/groups/${code}/members/${memberId}`);
+export const deleteGroup = (code: string) => request("DELETE", `/groups/${code}`);
 export const savePicks = (picks: { matchId: number; home: number | null; away: number | null }[]) =>
   request<{ saved: number[] }>("PUT", "/picks", { picks });

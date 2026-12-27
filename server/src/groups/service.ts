@@ -165,6 +165,14 @@ export async function removeMember(player: Player, code: string, memberId: numbe
   else await db.query("DELETE FROM groups WHERE id = $1", [group.id]);
 }
 
+/** Lo borra para todos. Los pronósticos son de cada jugador y sirven para sus otros grupos: se conservan. */
+export async function deleteGroup(player: Player, code: string) {
+  const db = await getDatabase();
+  const group = await findGroup(db, code);
+  if (group.owner_id !== player.id) throw new GroupError(403, "Solo quien administra el grupo puede eliminarlo");
+  await db.query("DELETE FROM groups WHERE id = $1 AND owner_id = $2", [group.id, player.id]);
+}
+
 export async function listGroups(player: Player) {
   const db = await getDatabase();
   const { rows } = await db.query<{ code: string; name: string; leagues: string[]; members: number }>(
