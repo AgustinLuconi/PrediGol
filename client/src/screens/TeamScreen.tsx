@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getAllPredictions, getTeams } from "../api/client";
+import { getAllPredictions, getScorers, getStandings, getTeams } from "../api/client";
 import ErrorBanner from "../components/ErrorBanner";
 import FormBadges from "../components/FormBadges";
 import { MatchRow } from "../components/MatchList";
@@ -8,8 +8,8 @@ import SourceBadge from "../components/SourceBadge";
 import TeamBadge from "../components/TeamBadge";
 import { useAsync } from "../hooks/useAsync";
 import { href, navigate } from "../hooks/useRoute";
-import { LeagueConfig, TeamStats, TeamWithStats } from "../types";
-import { formatDecimal } from "../utils/format";
+import { LeagueConfig, Scorer, Standings, TeamStats, TeamWithStats } from "../types";
+import { formatChance, formatDecimal } from "../utils/format";
 
 const per = (goals: number, matches: number) => (matches > 0 ? goals / matches : 0);
 const rates = (s: TeamStats) => {
@@ -35,6 +35,9 @@ export default function TeamScreen({ league, teamId }: { league: LeagueConfig; t
   const { slug } = league;
   const teams = useAsync(`teams:${slug}`, () => getTeams(slug));
   const matches = useAsync(`predictions:${slug}`, () => getAllPredictions(slug));
+
+  const standings = useAsync(league.tier === "liga" ? `standings:${slug}` : null, () => getStandings(slug));
+  const scorers = useAsync(slug === "premier-league" ? `scorers:${slug}` : null, () => getScorers(slug));
 
   if (teams.error) return <ErrorBanner message={teams.error} onRetry={teams.retry} />;
   if (!teams.data) return <TeamsSkeleton />;
@@ -75,6 +78,8 @@ export default function TeamScreen({ league, teamId }: { league: LeagueConfig; t
         </a>
       </header>
 
+      {standings.data && <Season data={standings.data} teamId={teamId} league={slug} />}
+
       {!own && <p className="mb-8 text-suave">Todavía no hay estadísticas de este equipo. El modelo usa el promedio de la competición.</p>}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-10 lg:grid-cols-2">
@@ -99,7 +104,8 @@ export default function TeamScreen({ league, teamId }: { league: LeagueConfig; t
         )}
       </div>
 
-      <section className="mt-10 max-w-2xl">
+      <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-2">
+      <section>
         <h3 className="mb-2 text-lg font-bold">Próximo partido</h3>
         {matches.data && upcoming.length === 0 && <p className="text-suave">No tiene partidos programados.</p>}
         {matches.error && <p className="text-suave">No se pudo cargar el próximo partido.</p>}
@@ -113,8 +119,61 @@ export default function TeamScreen({ league, teamId }: { league: LeagueConfig; t
           </div>
         ))}
       </section>
+      {scorers.data && <TeamScorers players={scorers.data.players.filter((p) => p.team.id === teamId && p.goals > 0)} />}
+      </div>
       <p className="mt-8"><SourceBadge source={teams.data.source} historicalMatchesUsed={teams.data.historicalMatchesUsed} resultsUntil={teams.data.resultsUntil} /></p>
     </>
+  );
+}
+
+/** Cómo viene en la tabla y cómo puede terminar. */
+function Season({ data, teamId, league }: { data: Standings; teamId: number; league: string }) {
+  const row = data.rows.find((r) => r.team.id === teamId);
+  if (!row || row.played === 0) return null;
+  const figures = [
+    { label: `Puesto entre ${data.rows.length}`, value: `${row.position}.º` },
+    { label: `Puntos en ${row.played} ${row.played === 1 ? "partido" : "partidos"}`, value: String(row.points) },
+    ...(row.chances ?? []).map((p, i) => ({ label: data.zones[i].label, value: formatChance(p) })),
+  ];
+  return (
+    <section aria-label="En la tabla" className="mb-10 rounded-lg bg-panel p-4 sm:p-6">
+      <dl className="cifras flex flex-wrap gap-x-10 gap-y-5">
+        {figures.map((f) => (
+          <div key={f.label} className="flex min-w-24 flex-col-reverse justify-end">
+            <dt className="text-sm text-suave">{f.label}</dt>
+            <dd className="ancha text-2xl leading-tight">{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 text-sm text-suave">
+        {row.chances && "Los porcentajes salen de jugar 5.000 veces lo que falta de la temporada. "}
+        <a href={href({ screen: "competicion", league, tab: "tabla" })} className="underline underline-offset-4 hover:text-tinta">
+          Ver la tabla completa
+        </a>
+      </p>
+    </section>
+  );
+}
+
+function TeamScorers({ players }: { players: Scorer[] }) {
+  if (players.length === 0) return null;
+  return (
+    <section>
+      <h3 className="mb-2 text-lg font-bold">Goleadores</h3>
+      <ul className="cifras">
+        {players.slice(0, 5).map((p) => (
+          <li key={p.id} className="flex items-baseline justify-between gap-4 border-b border-linea py-2.5">
+            <span>
+              <span className="font-semibold">{p.name}</span>
+              {p.penalties && <span className="text-sm text-suave">, patea los penales</span>}
+            </span>
+            <span className="shrink-0">
+              <strong>{p.goals}</strong> {p.goals === 1 ? "gol" : "goles"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

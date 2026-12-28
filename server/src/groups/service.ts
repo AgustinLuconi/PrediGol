@@ -173,6 +173,10 @@ export async function deleteGroup(player: Player, code: string) {
   await db.query("DELETE FROM groups WHERE id = $1 AND owner_id = $2", [group.id, player.id]);
 }
 
+/** Con cuánta anticipación se avisa que falta un pronóstico. */
+const REMINDER_HOURS = 48;
+const SYNC_WAIT_MS = 3000;
+
 export async function listGroups(player: Player) {
   const db = await getDatabase();
   const { rows } = await db.query<{ code: string; name: string; leagues: string[]; members: number }>(
@@ -180,7 +184,35 @@ export async function listGroups(player: Player) {
      FROM members m JOIN groups g ON g.id = m.group_id WHERE m.player_id = $1 ORDER BY m.joined_at DESC`,
     [player.id]
   );
-  return { player, groups: rows };
+  // Pone al día el calendario, pero sin demorar la respuesta: si tarda, vale lo guardado.
+  const leagues = [...new Set(rows.flatMap((g) => g.leagues))];
+  await Promise.race([syncLeagues(db, leagues), new Promise((ok) => setTimeout(ok, SYNC_WAIT_MS).unref())]);
+
+  const missing = (
+    await db.query<{ code: string; id: number; kickoff: Date | string; home: string; away: string }>(
+      `SELECT g.code, t.id, t.kickoff, t.home, t.away
+       FROM members m
+       JOIN groups g ON g.id = m.group_id
+       JOIN matches t ON t.league = ANY(g.leagues)
+       WHERE m.player_id = $1 AND t.kickoff > now() AND t.kickoff < now() + make_interval(hours => $2)
+         AND NOT EXISTS (SELECT 1 FROM picks p WHERE p.player_id = m.player_id AND p.match_id = t.id)
+       ORDER BY t.kickoff, t.id, m.joined_at DESC`,
+      [player.id, REMINDER_HOURS]
+    )
+  ).rows;
+  const first = missing[0];
+  return {
+    player,
+    groups: rows.map((g) => ({ ...g, pending: missing.filter((m) => m.code === g.code).length })),
+    // Un pronóstico vale para todos los grupos: cada partido cuenta una sola vez.
+    pending: first
+      ? {
+          count: new Set(missing.map((m) => Number(m.id))).size,
+          code: first.code,
+          next: { home: first.home, away: first.away, date: iso(first.kickoff) },
+        }
+      : null,
+  };
 }
 
 // ---------- Partidos ----------

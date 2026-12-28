@@ -82,8 +82,15 @@ async function request<T>(method: string, path: string, body?: unknown, token = 
 
 type Joined = { code: string; token?: string };
 
+export interface Me {
+  player: Player;
+  groups: (GroupSummary & { pending: number })[];
+  /** Partidos de los próximos dos días sin pronosticar. */
+  pending: { count: number; code: string; next: { home: string; away: string; date: string } } | null;
+}
+
 export const getMe = (token?: string) =>
-  request<{ player: Player; groups: GroupSummary[] }>("GET", "/me", undefined, token);
+  request<Me>("GET", "/me", undefined, token);
 export const deleteMe = () => request("DELETE", "/me");
 export const createGroup = (body: { name: string; leagues: string[]; playerName?: string }) =>
   request<Joined>("POST", "/groups", body);
