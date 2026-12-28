@@ -4,8 +4,10 @@ import { isFootballDataAvailable } from "../services/footballDataClient";
 import { bestScorePick, predictMatch } from "../services/predictionEngine";
 import { Fixture, TeamStats } from "../types";
 import { Database, getDatabase } from "./database";
-import { buildRounds } from "./rounds";
-import { Score, pointsFor, rank } from "./scoring";
+import { JOKER_FACTOR, JokerPeriod, jokerAllowed, switchJoker } from "./joker";
+import { buildProfiles } from "./medals";
+import { buildRounds, roundStart } from "./rounds";
+import { EXACT_POINTS, Score, pointsFor, rank } from "./scoring";
 
 export class GroupError extends Error {
   constructor(public status: number, message: string) {
@@ -78,7 +80,7 @@ export async function deletePlayer(player: Player): Promise<void> {
 
 // ---------- Grupos ----------
 
-interface GroupRow {
+interface GroupRow extends JokerPeriod {
   id: number;
   code: string;
   name: string;
@@ -171,6 +173,59 @@ export async function deleteGroup(player: Player, code: string) {
   const group = await findGroup(db, code);
   if (group.owner_id !== player.id) throw new GroupError(403, "Solo quien administra el grupo puede eliminarlo");
   await db.query("DELETE FROM groups WHERE id = $1 AND owner_id = $2", [group.id, player.id]);
+}
+
+/** Quien administra el grupo prende o apaga el comodín, desde la fecha siguiente. */
+export async function changeSettings(player: Player, code: string, body: { joker?: unknown }) {
+  if (typeof body.joker !== "boolean") throw new GroupError(400, "No hay cambios para guardar");
+  const db = await getDatabase();
+  const group = await findGroup(db, code);
+  if (group.owner_id !== player.id) throw new GroupError(403, "Solo quien administra el grupo puede cambiar las reglas");
+  const { from, until } = switchJoker(group, body.joker, Date.now());
+  const date = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
+  await db.query("UPDATE groups SET joker_from = $2, joker_until = $3 WHERE id = $1", [group.id, date(from), date(until)]);
+  // Los elegidos para fechas en las que ya no va a haber comodín.
+  const end = until ?? (from === null ? roundStart(Date.now()) : null);
+  if (end !== null) {
+    await db.query(
+      `DELETE FROM jokers USING matches m WHERE jokers.group_id = $1 AND jokers.round >= $2 AND m.id = jokers.match_id AND m.kickoff > now()`,
+      [group.id, date(end)]
+    );
+  }
+}
+
+/** Elige el partido que vale doble en su fecha, o lo saca con `on: false`. Se puede cambiar hasta que empiece. */
+export async function chooseJoker(player: Player, code: string, body: { matchId?: unknown; on?: unknown }) {
+  if (!Number.isSafeInteger(body.matchId) || typeof body.on !== "boolean") throw new GroupError(400, "Comodín inválido");
+  const db = await getDatabase();
+  const group = await findGroup(db, code);
+  const { rows } = await db.query<{ kickoff: Date | string; open: boolean }>(
+    `SELECT t.kickoff, t.kickoff > now() AS open FROM matches t
+     WHERE t.id = $1 AND t.league = ANY($2) AND EXISTS (SELECT 1 FROM members WHERE group_id = $3 AND player_id = $4)`,
+    [body.matchId, group.leagues, group.id, player.id]
+  );
+  if (!rows[0]) throw new GroupError(404, "Ese partido no está en el grupo");
+  if (!rows[0].open) throw new GroupError(409, "Ese partido ya empezó");
+  const kickoff = Date.parse(iso(rows[0].kickoff));
+  if (!body.on) {
+    await db.query(
+      `DELETE FROM jokers USING matches m
+       WHERE jokers.group_id = $1 AND jokers.player_id = $2 AND jokers.match_id = $3 AND m.id = jokers.match_id AND m.kickoff > now()`,
+      [group.id, player.id, body.matchId]
+    );
+    return;
+  }
+  if (!jokerAllowed(group, kickoff)) throw new GroupError(409, "En esa fecha no se juega con comodín");
+  // Las condiciones se miran al guardar: no se puede mover un comodín cuyo partido ya empezó.
+  const saved = await db.query(
+    `INSERT INTO jokers (group_id, player_id, round, match_id)
+     SELECT $1, $2, $3, id FROM matches WHERE id = $4 AND kickoff > now()
+     ON CONFLICT (group_id, player_id, round) DO UPDATE SET match_id = excluded.match_id
+       WHERE EXISTS (SELECT 1 FROM matches m WHERE m.id = jokers.match_id AND m.kickoff > now())
+     RETURNING match_id`,
+    [group.id, player.id, new Date(roundStart(kickoff)).toISOString(), body.matchId]
+  );
+  if (saved.rows.length === 0) throw new GroupError(409, "Ya usaste el comodín de esa fecha");
 }
 
 /** Con cuánta anticipación se avisa que falta un pronóstico. */
@@ -346,15 +401,29 @@ export async function getGroup(player: Player, code: string) {
     picksByMatch.get(id)!.set(Number(p.player_id), { home: p.home, away: p.away });
   }
 
+  const jokers = new Map<string, number>();
+  const chosen = await db.query<{ player_id: number; round: Date | string; match_id: number }>(
+    "SELECT player_id, round, match_id FROM jokers WHERE group_id = $1",
+    [group.id]
+  );
+  const jokerKey = (playerId: number, round: number) => `${playerId}:${round}`;
+  for (const j of chosen.rows) jokers.set(jokerKey(Number(j.player_id), Date.parse(iso(j.round))), Number(j.match_id));
+  const kickoffOf = (m: MatchRow) => Date.parse(iso(m.kickoff));
+  // Si el partido se reprogramó para otra fecha, el comodín ya no corre.
+  const isJoker = (id: number | "modelo", m: MatchRow) =>
+    id !== "modelo" && jokers.get(jokerKey(id, roundStart(kickoffOf(m)))) === m.id;
+  const pointsIn = (id: number | "modelo", m: MatchRow, pick: Score, result: Score) =>
+    pointsFor(pick, result) * (isJoker(id, m) ? JOKER_FACTOR : 1);
+
   const standings = (finished: MatchRow[]) => {
     const total = (id: number | "modelo", name: string, pickOf: (m: MatchRow) => Score | null | undefined) => {
       const row = { id, name, points: 0, exact: 0, played: 0 };
       for (const m of finished) {
         const pick = pickOf(m);
         if (!pick) continue;
-        const points = pointsFor(pick, score(m.home_goals, m.away_goals)!);
-        row.points += points;
-        row.exact += points === 3 ? 1 : 0;
+        const result = score(m.home_goals, m.away_goals)!;
+        row.points += pointsIn(id, m, pick, result);
+        row.exact += pointsFor(pick, result) === EXACT_POINTS ? 1 : 0;
         row.played++;
       }
       return row;
@@ -375,11 +444,49 @@ export async function getGroup(player: Player, code: string) {
     model: score(m.model_home, m.model_away),
   });
 
+  const finished = matches.filter((m) => score(m.home_goals, m.away_goals));
+  const rounds = buildRounds(matches, standings, Date.now());
+  // Puestos que ganó o perdió cada uno desde que empezó la última fecha con resultados.
+  const lastRound = rounds.length > 1 ? roundStart(Date.parse(rounds[0].from)) : null;
+  const before = lastRound === null ? [] : standings(finished.filter((m) => kickoffOf(m) < lastRound));
+  const general = standings(finished).map((row) => {
+    const old = before.find((b) => b.id === row.id);
+    return { ...row, move: old ? old.position - row.position : null };
+  });
+  const profiles = buildProfiles(
+    members.map((p) => ({
+      id: p.id,
+      played: finished.flatMap((m) => {
+        const pick = picksByMatch.get(m.id)?.get(p.id);
+        if (!pick) return [];
+        const points = pointsFor(pick, score(m.home_goals, m.away_goals)!);
+        return [{ matchId: m.id, kickoff: kickoffOf(m), hit: points > 0, exact: points === EXACT_POINTS, joker: isJoker(p.id, m) }];
+      }),
+    })),
+    rounds
+  );
+  /** `null` si en esa fecha no hay comodín; "usado" si ya se jugó con otro partido. */
+  const started = new Set(matches.filter((m) => m.started).map((m) => m.id));
+  const jokerState = (m: MatchRow) => {
+    if (isJoker(player.id, m)) return "elegido";
+    if (!jokerAllowed(group, kickoffOf(m))) return null;
+    const other = jokers.get(jokerKey(player.id, roundStart(kickoffOf(m))));
+    return other !== undefined && started.has(other) ? "usado" : "libre";
+  };
+
   return {
-    group: { code: group.code, name: group.name, leagues: group.leagues, ownerId: group.owner_id, createdAt: iso(group.created_at) },
+    group: {
+      joker: { from: group.joker_from && iso(group.joker_from), until: group.joker_until && iso(group.joker_until) },
+      code: group.code,
+      name: group.name,
+      leagues: group.leagues,
+      ownerId: group.owner_id,
+      createdAt: iso(group.created_at),
+    },
     me: player,
-    standings: standings(matches.filter((m) => score(m.home_goals, m.away_goals))),
-    rounds: buildRounds(matches, standings, Date.now()),
+    standings: general,
+    rounds,
+    profiles,
     // De los partidos por jugar solo se informa cuántos pronosticaron, nunca qué.
     upcoming: matches
       .filter((m) => !m.started)
@@ -387,6 +494,7 @@ export async function getGroup(player: Player, code: string) {
         ...base(m),
         pick: picksByMatch.get(m.id)?.get(player.id) ?? null,
         picked: picksByMatch.get(m.id)?.size ?? 0,
+        joker: jokerState(m),
       })),
     started: matches
       .filter((m) => m.started)
@@ -398,7 +506,8 @@ export async function getGroup(player: Player, code: string) {
           id,
           name,
           pick,
-          points: pick && result ? pointsFor(pick, result) : null,
+          joker: isJoker(id, m),
+          points: pick && result ? pointsIn(id, m, pick, result) : null,
         });
         return {
           ...base(m),

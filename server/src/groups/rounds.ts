@@ -1,7 +1,7 @@
 import { StandingRow } from "./scoring";
 
 const DAY_MS = 86_400_000;
-const WEEK_MS = 7 * DAY_MS;
+export const WEEK_MS = 7 * DAY_MS;
 /** El Prode corta los días con la hora argentina (UTC-3, sin cambio de horario). */
 const OFFSET_MS = 3 * 60 * 60 * 1000;
 /** El 1/1/1970 fue jueves: el primer martes fue el 6. */

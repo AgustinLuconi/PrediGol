@@ -6,6 +6,7 @@ import {
   Score,
   StartedMatch,
   UpcomingMatch,
+  chooseJoker,
   deleteGroup,
   getGroup,
   joinGroup,
@@ -18,6 +19,8 @@ import Evolution from "../components/Evolution";
 import ErrorBanner from "../components/ErrorBanner";
 import { CopyButton, FormError, TextField, primaryButton, secondaryButton } from "../components/Field";
 import Flag from "../components/Flag";
+import JokerSettings from "../components/JokerSettings";
+import Medals from "../components/Medals";
 import PersonalLink, { inviteLink } from "../components/PersonalLink";
 import ScoreInput from "../components/ScoreInput";
 import PushSettings from "../components/PushSettings";
@@ -187,7 +190,7 @@ function Invitation({ code, leagues, named, onJoined }: { code: string; leagues:
 
 const SAVE_DELAY_MS = 700;
 
-function Picks({ data, leagues, onSaved }: { data: GroupDetail; leagues: LeagueConfig[]; onSaved: () => void }) {
+function Picks({ data, leagues, onSaved }: { data: GroupDetail; leagues: LeagueConfig[]; onSaved: () => Promise<unknown> | void }) {
   const [values, setValues] = useState<Record<number, Score | null>>(() =>
     Object.fromEntries(data.upcoming.map((m) => [m.id, m.pick]))
   );
@@ -215,7 +218,7 @@ function Picks({ data, leagues, onSaved }: { data: GroupDetail; leagues: LeagueC
       setStatus("");
       setError((err as Error).message);
     }
-    saved.current();
+    void saved.current();
   });
 
   // Al salir de la sección no se pierde lo último que se tocó.
@@ -236,6 +239,19 @@ function Picks({ data, leagues, onSaved }: { data: GroupDetail; leagues: LeagueC
     setStatus("guardando");
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void flush.current(), SAVE_DELAY_MS);
+  };
+
+  const [jokerBusy, setJokerBusy] = useState(false);
+  const toggleJoker = async (m: UpcomingMatch) => {
+    setJokerBusy(true);
+    setError("");
+    try {
+      await chooseJoker(data.group.code, m.id, m.joker !== "elegido");
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    await onSaved();
+    setJokerBusy(false);
   };
 
   const empty = data.upcoming.filter((m) => !values[m.id]);
@@ -295,7 +311,7 @@ function Picks({ data, leagues, onSaved }: { data: GroupDetail; leagues: LeagueC
       </div>
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-x-10 lg:grid-cols-2">
         {data.upcoming.map((m) => (
-          <PickRow key={m.id} match={m} many={data.group.leagues.length > 1} league={leagues.find((l) => l.slug === m.league)} value={values[m.id] ?? null} onChange={(s) => change([[m.id, s]])} />
+          <PickRow key={m.id} match={m} many={data.group.leagues.length > 1} league={leagues.find((l) => l.slug === m.league)} value={values[m.id] ?? null} onChange={(s) => change([[m.id, s]])} jokerBusy={jokerBusy} onJoker={() => void toggleJoker(m)} />
         ))}
       </ul>
       <div className="mt-8 max-w-xl">
@@ -305,14 +321,46 @@ function Picks({ data, leagues, onSaved }: { data: GroupDetail; leagues: LeagueC
   );
 }
 
-function PickRow({ match: m, many, league, value, onChange }: { match: UpcomingMatch; many: boolean; league?: LeagueConfig; value: Score | null; onChange: (value: Score | null) => void }) {
+const QUICK_SCORES = [[1, 0], [2, 1], [1, 1], [0, 1], [1, 2]];
+
+function PickRow({ match: m, many, league, value, onChange, jokerBusy, onJoker }: { match: UpcomingMatch; many: boolean; league?: LeagueConfig; value: Score | null; onChange: (value: Score | null) => void; jokerBusy: boolean; onJoker: () => void }) {
   return (
     <li className="border-b border-linea py-4">
-      <p className="mb-2 flex items-center gap-2 text-sm text-suave">
-        {many && league && <Flag slug={league.slug} />}
-        {formatDay(m.date)}, {kickoffTime(m)}
-      </p>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <p className="flex items-center gap-2 text-sm text-suave">
+          {many && league && <Flag slug={league.slug} />}
+          {formatDay(m.date)}, {kickoffTime(m)}
+        </p>
+        {(m.joker === "elegido" || m.joker === "libre") && (
+          <button
+            onClick={onJoker}
+            disabled={jokerBusy}
+            aria-pressed={m.joker === "elegido"}
+            aria-label={`Comodín en ${m.home} contra ${m.away}: vale doble`}
+            className={`-my-1 h-11 shrink-0 rounded-md px-3 text-sm font-semibold transition-colors ${
+              m.joker === "elegido" ? "bg-tinta text-panel" : "text-suave ring-1 ring-inset ring-linea hover:text-tinta"
+            }`}
+          >
+            {m.joker === "elegido" ? "Vale doble" : "Comodín"}
+          </button>
+        )}
+      </div>
       <ScoreInput home={m.home} away={m.away} value={value} onChange={onChange} />
+      <div role="group" aria-label="Marcadores frecuentes" className="cifras mt-2 flex gap-1.5">
+        {QUICK_SCORES.map(([home, away]) => {
+          const on = value?.home === home && value.away === away;
+          return (
+            <button
+              key={`${home}-${away}`}
+              onClick={() => onChange({ home, away })}
+              aria-pressed={on}
+              className={`h-10 min-w-0 flex-1 rounded text-[15px] font-semibold transition-colors ${on ? "bg-tinta text-panel" : "bg-panel text-suave hover:text-tinta"}`}
+            >
+              {home}-{away}
+            </button>
+          );
+        })}
+      </div>
       <p className="cifras mt-2 flex min-h-8 items-center justify-between gap-4 text-sm text-suave">
         <span>
           {m.model && `El modelo: ${m.model.home}-${m.model.away}. `}
@@ -356,7 +404,7 @@ function standingsMessage({ group, standings }: GroupDetail, round?: Round): str
 
 type Action = { kind: "salir" } | { kind: "eliminar" } | { kind: "sacar"; id: number; name: string };
 
-function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => void }) {
+function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => Promise<unknown> | void }) {
   const [period, setPeriod] = useState<Period>("general");
   const [asking, setAsking] = useState<Action | null>(null);
   const [busy, setBusy] = useState(false);
@@ -367,6 +415,7 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
   const round = period === "fecha" ? data.rounds.find((r) => r.from === roundFrom) ?? data.rounds[0] : undefined;
   const rows = round?.rows ?? data.standings;
   useFlip(body, period + round?.from + rows.map((r) => r.id).join());
+  const streakOf = (id: ParticipantId) => (round ? 0 : data.profiles.find((p) => p.id === id)?.streak ?? 0);
   const wins = (id: ParticipantId) => (round ? 0 : data.rounds.filter((r) => r.winners.includes(id as number)).length);
   const isOwner = data.group.ownerId === data.me.id;
 
@@ -422,7 +471,10 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
         <tbody ref={body}>
           {rows.map((r) => (
             <tr key={r.id} data-flip={r.id} className="border-b border-linea last:border-0">
-              <td className="py-3 pl-4 text-suave">{r.position}</td>
+              <td className="py-3 pl-4 text-suave">
+                {r.position}
+                {!round && Boolean(r.move) && <Move places={r.move!} />}
+              </td>
               <td className="py-3">
                 <span className={`[overflow-wrap:anywhere] ${r.id === data.me.id ? "font-bold" : ""}`}>{r.name}</span>
                 {r.id === data.me.id && <span className="text-suave"> (vos)</span>}
@@ -431,6 +483,7 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
                     Ganó {wins(r.id)} {wins(r.id) === 1 ? "fecha" : "fechas"}
                   </span>
                 )}
+                {streakOf(r.id) >= 3 && <span className="block text-sm font-semibold">{streakOf(r.id)} aciertos seguidos</span>}
                 {r.id === "modelo" && <span className="block text-sm text-suave">Las predicciones de PrediGol</span>}
                 <span className="block text-sm text-suave">
                   {r.played} {r.played === 1 ? "partido" : "partidos"}
@@ -449,9 +502,11 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
       </table>
       <p className="mt-3 text-sm text-suave">
         Cuentan los partidos que empiezan después de crear el grupo, con el resultado de los 90 minutos. A igual puntaje,
-        gana quien tiene más exactos.{round && " Cada fecha va de martes a lunes. La gana una persona: el modelo compite, pero no se la lleva."}
+        gana quien tiene más exactos.{!round && data.rounds.length > 1 && " Las flechas muestran los puestos que ganó o perdió cada uno en la última fecha."}{round && " Cada fecha va de martes a lunes. La gana una persona: el modelo compite, pero no se la lleva."}
       </p>
       {!round && <Evolution rounds={data.rounds} me={data.me.id} standings={data.standings} />}
+      {!round && data.rounds.length > 0 && <Medals profiles={data.profiles} standings={data.standings} me={data.me.id} withJoker={data.group.joker.from !== null} />}
+      {!round && <JokerSettings group={data.group} isOwner={isOwner} onChanged={onChanged} />}
       {copy ? (
         <div role="group" aria-label={copy.title} className="desplegar mt-6 rounded-lg bg-panel p-4 sm:p-6">
           <p className="font-semibold [overflow-wrap:anywhere]">{copy.title}</p>
@@ -481,6 +536,20 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
         </div>
       )}
     </section>
+  );
+}
+
+/** Puestos ganados o perdidos desde la fecha anterior. */
+function Move({ places }: { places: number }) {
+  const up = places > 0;
+  return (
+    <span className="cifras flex items-center gap-0.5 text-xs">
+      <svg viewBox="0 0 10 10" className={`h-2.5 w-2.5 ${up ? "" : "rotate-180"}`} fill="currentColor" aria-hidden>
+        <path d="M5 1.5 9.5 8.5h-9z" />
+      </svg>
+      <span className="sr-only">{up ? "Subió" : "Bajó"} </span>
+      {Math.abs(places)}
+    </span>
   );
 }
 
@@ -530,10 +599,11 @@ function Played({ matches, me }: { matches: StartedMatch[]; me: number }) {
               .map((p) => (
                 <li key={p.id} className="flex items-center gap-3 border-t border-linea py-2">
                   <span className={`min-w-0 flex-1 truncate ${p.id === me ? "font-bold" : ""}`}>{p.name}</span>
+                  {p.joker && <span className="shrink-0 rounded px-1.5 text-sm font-semibold ring-1 ring-inset ring-linea">Vale doble</span>}
                   <span className={p.pick ? "" : "text-sm text-suave"}>{p.pick ? `${p.pick.home}-${p.pick.away}` : "No pronosticó"}</span>
                   <span
                     className={`w-9 rounded py-0.5 text-center font-bold ${
-                      p.points === 3 ? "bg-tinta text-panel" : p.points === 1 ? "bg-linea" : "font-normal text-suave"
+                      (p.points ?? 0) >= 3 ? "bg-tinta text-panel" : p.points ? "bg-linea" : "font-normal text-suave"
                     }`}
                   >
                     {p.points === null ? "" : p.points === 0 ? "0" : `+${p.points}`}
