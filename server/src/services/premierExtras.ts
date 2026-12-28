@@ -84,6 +84,8 @@ interface MatchXg {
   away: string;
   xg: { home: number; away: number };
   gameweek: number;
+  /** Falta en las temporadas guardadas antes de usar esta fuente para completar resultados. */
+  goals?: { home: number; away: number };
 }
 
 const currentXg = (year: number) => getOrFetch(`xg:${LEAGUE}:${year}`, REFRESH_MS, () => loadSeasonXg(year));
@@ -106,10 +108,25 @@ async function loadSeasonXg(startYear: number): Promise<MatchXg[]> {
       const home = names.get(Number(r.home_team));
       const away = names.get(Number(r.away_team));
       const xg = { home: Number(r.home_expected_goals_xg), away: Number(r.away_expected_goals_xg) };
-      if (home && away && Number.isFinite(xg.home) && Number.isFinite(xg.away)) found.push({ home, away, xg, gameweek: Number(r.gameweek) });
+      const goals =
+        r.home_score && r.away_score ? { home: Number(r.home_score), away: Number(r.away_score) } : undefined;
+      if (home && away && Number.isFinite(xg.home) && Number.isFinite(xg.away)) {
+        found.push({ home, away, xg, gameweek: Number(r.gameweek), goals });
+      }
     }
   }
   return found;
+}
+
+/** Busca resultados de la temporada en curso, para completar los que falten en la fuente principal. */
+export async function premierResults(startYear: number) {
+  let matches: MatchXg[] = [];
+  try {
+    matches = await currentXg(startYear);
+  } catch (err) {
+    console.warn(`[premier] sin resultados de respaldo: ${(err as Error).message}`);
+  }
+  return (home: string, away: string) => matches.find((m) => isTeam(m.home, home) && isTeam(m.away, away))?.goals;
 }
 
 /** Suma el xG a los partidos que lo tengan. En una liga cada cruce se juega una vez por temporada en cada cancha. */

@@ -3,7 +3,8 @@ import { Fixture, PlayedMatch, Team } from "../types";
 import { getOrFetch } from "./cache";
 import { DomesticLeague, LeagueKey } from "./domesticForm";
 import { SeasonData } from "./openFootballClient";
-import { storedSeason } from "./seasonStore";
+import { premierResults } from "./premierExtras";
+import { rememberResults, storedSeason } from "./seasonStore";
 import { displayName } from "./teamNames";
 
 /**
@@ -191,6 +192,48 @@ const compact = (matches: ApiMatch[]): ApiMatch[] =>
       score,
     }));
 
+type KnownResult = Pick<ApiMatch, "utcDate" | "score">;
+
+/** Estados en los que un resultado guardado deja de valer. */
+const VOIDED = new Set(["POSTPONED", "CANCELLED", "SUSPENDED", "AWARDED"]);
+/** Un partido con alargue y penales ya terminó para entonces. */
+const SURELY_OVER_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * El plan gratuito a veces entrega una copia vieja: partidos terminados vuelven
+ * a figurar como pendientes. Un resultado que ya se vio se mantiene, salvo que
+ * la fuente lo anule o reprograme el partido.
+ */
+export function restoreResults(matches: ApiMatch[], known: Record<string, KnownResult>, now: number): ApiMatch[] {
+  return matches.map((m) => {
+    const result = known[m.id];
+    if (!result || m.status === "FINISHED" || VOIDED.has(m.status)) return m;
+    const replayed = Date.parse(m.utcDate) > now && m.utcDate !== result.utcDate;
+    return replayed ? m : { ...m, status: "FINISHED", utcDate: result.utcDate, score: result.score };
+  });
+}
+
+/** Temporada en curso, con los resultados que la fuente todavía no cargó o perdió. */
+async function fetchCurrent(code: string): Promise<ApiMatch[]> {
+  let matches = await fetchMatches(code);
+  const startYear = matches[0]?.season?.startDate?.slice(0, 4);
+  if (!startYear) return matches;
+  const now = Date.now();
+  const finished = Object.fromEntries(
+    matches.filter((m) => m.status === "FINISHED").map(({ id, utcDate, score }) => [id, { utcDate, score }])
+  );
+  matches = restoreResults(matches, await rememberResults<KnownResult>(`${code}:${startYear}`, finished), now);
+
+  const isMissing = (m: ApiMatch) =>
+    m.status !== "FINISHED" && !VOIDED.has(m.status) && now - Date.parse(m.utcDate) > SURELY_OVER_MS;
+  if (code !== CODES["premier-league"] || !matches.some(isMissing)) return matches;
+  const resultOf = await premierResults(Number(startYear));
+  return matches.map((m) => {
+    const goals = isMissing(m) && resultOf(displayName(m.homeTeam?.name ?? ""), displayName(m.awayTeam?.name ?? ""));
+    return goals ? { ...m, status: "FINISHED", score: { duration: "REGULAR", fullTime: goals } } : m;
+  });
+}
+
 /**
  * Temporada actual y la anterior. En las ligas la anterior va siempre: sin ella
  * el modelo acertaba menos aun con media temporada jugada. En las copas, y en
@@ -199,7 +242,7 @@ const compact = (matches: ApiMatch[]): ApiMatch[] =>
  */
 async function fetchSeasons(code: string, onlyEarly: boolean): Promise<{ current: ApiMatch[]; previous: ApiMatch[] }> {
   // La clave es por liga: la Champions y la pantalla de esa liga comparten el mismo pedido.
-  const current = await getOrFetch(`football-data-current:${code}`, CACHE_TTL_MS, () => fetchMatches(code));
+  const current = await getOrFetch(`football-data-current:${code}`, CACHE_TTL_MS, () => fetchCurrent(code));
   const startYear = Number(current[0]?.season?.startDate?.slice(0, 4));
   const isEarly = current.filter((m) => m.status === "FINISHED").length < EARLY_SEASON_MATCHES;
   if (!startYear || code === CODES.mundial || (onlyEarly && !isEarly)) return { current, previous: [] };

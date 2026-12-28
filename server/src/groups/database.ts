@@ -58,6 +58,12 @@ const SCHEMA = [
     matches jsonb NOT NULL,
     saved_at timestamptz NOT NULL DEFAULT now()
   )`,
+  // Resultados de la temporada en curso, por si la fuente retrocede (services/seasonStore.ts).
+  `CREATE TABLE IF NOT EXISTS known_results (
+    key text PRIMARY KEY,
+    results jsonb NOT NULL,
+    saved_at timestamptz NOT NULL DEFAULT now()
+  )`,
 ];
 
 let database: Database | null = null;

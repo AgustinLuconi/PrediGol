@@ -54,6 +54,9 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
   salir campeón, terminar arriba o descender. Juega 5.000 veces los partidos que faltan. Comprobado en 33 temporadas:
   lo que marcaba más de 80% se cumplió entre el 88% y el 98% de las veces. Con football-data.org descuenta los
   puntos que quita la liga; las promociones y los reducidos no están contados.
+- **Resultados firmes**: el plan gratuito de football-data.org a veces devuelve una copia vieja y los partidos
+  terminados vuelven a figurar como pendientes. Con base de datos, cada resultado se guarda (`known_results`) y no se
+  pierde, salvo que la fuente lo anule. En la Premier, los que faltan se completan con FPL Core Insights.
 - **Previa de cada partido** (`src/services/preview.ts`): por qué el modelo ve favorito a un equipo, qué puede
   complicarlo, los últimos cruces y las bajas. Se arma con reglas sobre los datos, sin inteligencia artificial.
 - **Ocasiones, bajas y goleadores de la Premier** (`src/services/premierExtras.ts`): de
