@@ -9,7 +9,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
-    "test": "tsx src/tests/predictionEngine.test.ts && tsx src/tests/historicalDataProvider.test.ts && tsx src/tests/openData.test.ts && tsx src/tests/standings.test.ts && tsx src/tests/preview.test.ts && tsx src/tests/app.test.ts && tsx src/tests/groups.test.ts",
+    "test": "tsx src/tests/predictionEngine.test.ts && tsx src/tests/historicalDataProvider.test.ts && tsx src/tests/openData.test.ts && tsx src/tests/standings.test.ts && tsx src/tests/preview.test.ts && tsx src/tests/results.test.ts && tsx src/tests/app.test.ts && tsx src/tests/groups.test.ts",
     "ingest": "tsx src/scripts/ingestHistoricalData.ts"
   },
   "dependencies": {
