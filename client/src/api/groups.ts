@@ -48,12 +48,23 @@ export interface StartedMatch extends GroupMatch {
   picks: { id: ParticipantId; name: string; pick: Score | null; points: number | null }[];
 }
 
-export type Period = "general" | "semana";
+/** Una fecha: los partidos de martes a lunes. */
+export interface Round {
+  from: string;
+  to: string;
+  matches: number;
+  finished: number;
+  closed: boolean;
+  winners: number[];
+  rows: StandingRow[];
+}
 
 export interface GroupDetail {
   group: { code: string; name: string; leagues: string[]; ownerId: number };
   me: Player;
-  standings: Record<Period, StandingRow[]>;
+  standings: StandingRow[];
+  /** De la más nueva a la más vieja. */
+  rounds: Round[];
   upcoming: UpcomingMatch[];
   started: StartedMatch[];
 }

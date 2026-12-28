@@ -4,6 +4,7 @@ import { isFootballDataAvailable } from "../services/footballDataClient";
 import { bestScorePick, predictMatch } from "../services/predictionEngine";
 import { Fixture, TeamStats } from "../types";
 import { Database, getDatabase } from "./database";
+import { buildRounds } from "./rounds";
 import { Score, pointsFor, rank } from "./scoring";
 
 export class GroupError extends Error {
@@ -16,7 +17,6 @@ const MAX_MEMBERS = 50;
 const MAX_GROUPS_PER_PLAYER = 10;
 /** Tope diario entre todos los visitantes: cuida la base gratuita. */
 const MAX_NEW_GROUPS_PER_DAY = 200;
-const RECENT_DAYS = 7;
 const RECENT_MATCHES = 40;
 
 export interface Player {
@@ -346,8 +346,7 @@ export async function getGroup(player: Player, code: string) {
     picksByMatch.get(id)!.set(Number(p.player_id), { home: p.home, away: p.away });
   }
 
-  const standings = (since: number) => {
-    const finished = matches.filter((m) => score(m.home_goals, m.away_goals) && Date.parse(iso(m.kickoff)) >= since);
+  const standings = (finished: MatchRow[]) => {
     const total = (id: number | "modelo", name: string, pickOf: (m: MatchRow) => Score | null | undefined) => {
       const row = { id, name, points: 0, exact: 0, played: 0 };
       for (const m of finished) {
@@ -379,7 +378,8 @@ export async function getGroup(player: Player, code: string) {
   return {
     group: { code: group.code, name: group.name, leagues: group.leagues, ownerId: group.owner_id, createdAt: iso(group.created_at) },
     me: player,
-    standings: { general: standings(0), semana: standings(Date.now() - RECENT_DAYS * 86_400_000) },
+    standings: standings(matches.filter((m) => score(m.home_goals, m.away_goals))),
+    rounds: buildRounds(matches, standings, Date.now()),
     // De los partidos por jugar solo se informa cuántos pronosticaron, nunca qué.
     upcoming: matches
       .filter((m) => !m.started)
