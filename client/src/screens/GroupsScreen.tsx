@@ -1,16 +1,18 @@
 import { FormEvent, useState } from "react";
 import { createGroup, deleteMe, getMe } from "../api/groups";
 import ErrorBanner from "../components/ErrorBanner";
-import { FormError, TextField, primaryButton } from "../components/Field";
+import { FormError, TextField, primaryButton, secondaryButton } from "../components/Field";
 import Flag from "../components/Flag";
 import PersonalLink from "../components/PersonalLink";
 import ProdeTabs from "../components/ProdeTabs";
+import PushSettings from "../components/PushSettings";
 import ScreenTitle from "../components/ScreenTitle";
 import { TeamsSkeleton } from "../components/Skeletons";
 import { setToken, useToken } from "../hooks/storage";
 import { useResource } from "../hooks/useResource";
 import { href, navigate } from "../hooks/useRoute";
 import { LeagueConfig } from "../types";
+import { disablePush } from "../utils/push";
 
 export default function GroupsScreen({ leagues }: { leagues: LeagueConfig[] }) {
   const token = useToken();
@@ -89,9 +91,11 @@ export default function GroupsScreen({ leagues }: { leagues: LeagueConfig[] }) {
           </section>
         )}
         {showForm && !error && (token === "" || data) && <CreateForm leagues={leagues} named={Boolean(known)} />}
+        {!token && !error && <ReturningPlayer />}
         {known && !creating && (
           <div className="space-y-6">
             <PersonalLink name={known.name} />
+            <PushSettings />
             <DeleteMe />
           </div>
         )}
@@ -160,11 +164,32 @@ function CreateForm({ leagues, named }: { leagues: LeagueConfig[]; named: boolea
   );
 }
 
+/** Para seguir con el mismo jugador donde no se puede abrir el enlace, como en la app instalada del iPhone. */
+function ReturningPlayer() {
+  const [link, setLink] = useState("");
+  const [error, setError] = useState("");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const token = link.match(/#entrar-([\w-]{20,100})\s*$/)?.[1];
+    if (token) navigate({ screen: "entrar", token });
+    else setError("Ese no es un enlace personal. Copialo completo desde Tus grupos, en el dispositivo donde ya jugás.");
+  };
+  return (
+    <form onSubmit={submit} className="space-y-4 rounded-lg bg-panel p-4 sm:p-6" aria-label="Ya juego">
+      <h3 className="text-lg font-bold">¿Ya jugás en otro dispositivo?</h3>
+      <TextField label="Tu enlace personal" value={link} onChange={(e) => setLink(e.target.value)} autoComplete="off" required />
+      <FormError>{error}</FormError>
+      <button className={secondaryButton}>Entrar con mi enlace</button>
+    </form>
+  );
+}
+
 function DeleteMe() {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
   const remove = async () => {
     try {
+      await disablePush().catch(() => undefined);
       await deleteMe();
       setToken("");
     } catch (err) {

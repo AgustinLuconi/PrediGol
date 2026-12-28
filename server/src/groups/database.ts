@@ -64,6 +64,21 @@ const SCHEMA = [
     results jsonb NOT NULL,
     saved_at timestamptz NOT NULL DEFAULT now()
   )`,
+  // Un renglón por dispositivo con avisos activados (reminders.ts).
+  `CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint text PRIMARY KEY,
+    player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    p256dh text NOT NULL,
+    auth text NOT NULL,
+    reminded_at timestamptz,
+    reminded_until timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS push_subscriptions_player ON push_subscriptions (player_id)`,
+  `CREATE TABLE IF NOT EXISTS settings (
+    key text PRIMARY KEY,
+    value jsonb NOT NULL
+  )`,
 ];
 
 let database: Database | null = null;

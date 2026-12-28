@@ -1,6 +1,7 @@
 import express, { NextFunction, Request, Response, Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { isDatabaseConfigured } from "./database";
+import * as reminders from "./reminders";
 import * as service from "./service";
 
 /** Detrás de Render, la dirección del visitante llega en un encabezado de Cloudflare que el visitante no puede cambiar. */
@@ -46,6 +47,10 @@ export function createGroupsRouter() {
   });
   router.use(limit(300, 5), express.json({ limit: "20kb" }));
 
+  router.get("/push/key", handle(() => reminders.publicKey()));
+  router.put("/push", limit(60, 60), signedIn((req, player) => reminders.subscribe(player, req.body ?? {})));
+  router.delete("/push", signedIn((req, player) => reminders.unsubscribe(player, req.body ?? {})));
+  router.post("/push/remind", limit(20, 60), handle(() => reminders.sendReminders()));
   router.get("/me", signedIn((_req, player) => service.listGroups(player)));
   router.delete("/me", signedIn((_req, player) => service.deletePlayer(player)));
   router.put("/picks", signedIn((req, player) => service.savePicks(player, req.body ?? {})));

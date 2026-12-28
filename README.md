@@ -267,6 +267,16 @@ Necesita una base PostgreSQL. La gratuita de [Neon](https://neon.com) alcanza:
 
 La dirección incluye la contraseña de la base: va solo en Render o en tu `.env`, nunca en el repositorio.
 
+### Avisos en el celular
+
+Cada jugador puede activarlos en **Prode > Con amigos**. No hay que configurar claves: se crean solas y quedan en la
+base. La tarea `.github/workflows/avisos.yml` despierta al servidor cada dos horas, de 10 a 22, y el servidor avisa
+los partidos sin pronosticar de las próximas 14 horas, como mucho dos veces por día a cada dispositivo.
+
+- Si publicás la app en otra dirección, cambiala en ese archivo.
+- GitHub pausa las tareas programadas de un repositorio público tras 60 días sin actividad: se reactivan en **Actions**.
+- En iPhone y iPad solo funcionan con la app agregada a la pantalla de inicio.
+
 Condiciones de football-data.org a respetar: el crédito del pie de página tiene que quedar visible, y los
 escudos de los clubes necesitan permiso para publicarse (`SHOW_TEAM_LOGOS=false` usa escudos neutros).
 
@@ -297,7 +307,7 @@ partidos recientes por sobre los viejos.
 | GET | `/api/leagues/:slug/predictions` | Predicciones de todos los próximos partidos |
 | GET | `/api/leagues/:slug/history-status` | Estado del historial ingerido (partidos y temporadas guardadas) |
 
-El Prode con amigos usa `/api/prode` (`me`, `groups`, `picks`), con el enlace personal en `Authorization: Bearer`.
+El Prode con amigos usa `/api/prode` (`me`, `groups`, `picks`, `push`), con el enlace personal en `Authorization: Bearer`.
 
 ## Notas
 
