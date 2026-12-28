@@ -111,7 +111,8 @@ client/   Interfaz web en React + TypeScript + Vite + Tailwind CSS
 - **Mi Prode**: tus pronósticos L/E/V, comparados con el modelo, y un punto por cada acierto cuando se juega
   el partido. Se guardan en el navegador.
 - **Prode con amigos**: grupos por invitación con pronóstico del marcador (3 puntos el exacto, 1 el resultado),
-  tabla de posiciones y el modelo como un participante más. Cada persona entra con un enlace personal, sin
+  tabla de posiciones, general y por fecha (de martes a lunes, con su ganador), evolución de los puntos y el
+  modelo como un participante más. Cada persona entra con un enlace personal, sin
   contraseña ni mail; en la base se guarda solo su nombre, el hash de ese enlace y sus pronósticos. Los
   pronósticos ajenos se ven recién cuando empieza el partido (`server/src/groups/`). Inicio avisa qué partidos de
   los próximos dos días faltan pronosticar.

@@ -3,6 +3,7 @@ import { AddressInfo } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
 import { Database, useDatabase } from "../groups/database";
 import { clearCache } from "../services/cache";
+import { buildRounds, roundStart } from "../groups/rounds";
 import { pointsFor, rank } from "../groups/scoring";
 
 const DAY = 86_400_000;
@@ -52,6 +53,26 @@ assert(
   rank([row("A", 3, 0), row("B", 5, 1), row("C", 3, 1), row("D", 3, 0)]).map((r) => r.name + r.position).join() === "B1,C2,A3,D3",
   "ordena por puntos y exactos, y comparte el puesto en un empate"
 );
+
+// --- Fechas ---
+const start = (iso: string) => new Date(roundStart(Date.parse(iso))).toISOString();
+const TUESDAY = "2026-12-22T03:00:00.000Z";
+assert(start("2026-12-22T03:00:00Z") === TUESDAY && start("2026-12-29T02:59:00Z") === TUESDAY, "una fecha va del martes al lunes a la noche, hora argentina");
+assert(start("2026-12-22T02:59:00Z") === "2026-12-15T03:00:00.000Z", "el lunes a la noche es de la fecha anterior");
+{
+  const game = (kickoff: string, goals: number | null) => ({ kickoff, home_goals: goals, away_goals: goals });
+  const people = (a: number, b: number) => () =>
+    rank([{ id: 1, name: "Ana", points: a, exact: 0, played: 1 }, { id: 2, name: "Beto", points: b, exact: 0, played: 1 }, { id: "modelo", name: "El modelo", points: 9, exact: 0, played: 1 }]);
+  const games = [game("2026-12-23T18:00:00Z", 1), game("2026-12-28T20:00:00Z", null)];
+  const during = Date.parse("2026-12-28T21:00:00Z");
+  const [open] = buildRounds(games, people(4, 2), during);
+  assert(!open.closed && open.winners.length === 0 && open.finished === 1 && open.matches === 2, "con partidos por terminar la fecha no tiene ganador");
+  assert(open.from.startsWith("2026-12-22") && open.to.startsWith("2026-12-28"), "informa el primer y el último día");
+  const won = (a: number, b: number) => buildRounds([games[0]], people(a, b), during)[0].winners.join();
+  assert(won(4, 2) === "1" && won(3, 3) === "1,2" && won(0, 0) === "", "gana quien más suma, se comparte en un empate y sin puntos no gana nadie");
+  assert(buildRounds(games, people(4, 2), during + 5 * DAY)[0].winners.join() === "1", "un partido que nunca se jugó no frena el cierre");
+  assert(buildRounds([games[1]], people(0, 0), during).length === 0, "sin resultados todavía no hay fecha");
+}
 
 async function main() {
   const providerUrl = await listen(provider);
@@ -103,7 +124,7 @@ async function main() {
   const view = (await call("GET", `/groups/${code}`, ana)).body;
   const [first, second] = view.upcoming;
   assert(view.upcoming.length === 10 && first.model !== null, "lista los próximos partidos con el pronóstico del modelo");
-  assert(view.standings.general.some((r: any) => r.id === "modelo"), "el modelo participa de la tabla");
+  assert(view.standings.some((r: any) => r.id === "modelo"), "el modelo participa de la tabla");
   const save = (token: string, matchId: number, home: number | null, away: number | null = null) => call("PUT", "/picks", token, { picks: [{ matchId, home, away }] });
   assert((await save(ana, first.id, 2, 1)).body.saved.length === 1, "guarda un pronóstico");
   assert((await save(ana, first.id, 3, 1)).status === 200, "y permite cambiarlo antes del partido");
@@ -135,15 +156,18 @@ async function main() {
   const live = (await call("GET", `/groups/${code}`, ana)).body.started[0];
   assert(live.id === first.id && live.result === null && live.picks.find((p: any) => p.name === "Beto").pick.home === 1, "al empezar se ven los pronósticos de todos");
   await db.query("UPDATE matches SET home_goals = 3, away_goals = 1 WHERE id = $1", [first.id]);
-  const table = (await call("GET", `/groups/${code}`, beto)).body.standings;
+  const detail = (await call("GET", `/groups/${code}`, beto)).body;
+  const table = { general: detail.standings };
   const of = (list: any[], name: string) => list.find((r) => r.name === name);
   assert(of(table.general, "Ana").points === 3 && of(table.general, "Ana").exact === 1, "suma 3 puntos por el exacto");
   assert(of(table.general, "Beto").points === 1, "suma 1 punto por el resultado");
-  assert(of(table.general, "El modelo").played > 1 && of(table.semana, "El modelo").played < of(table.general, "El modelo").played, "separa la última semana del total");
+  assert(detail.rounds.length > 1 && detail.rounds[0].from > detail.rounds[1].from, "separa los partidos por fecha, de la más nueva a la más vieja");
+  const sum = (name: string) => detail.rounds.reduce((n: number, r: any) => n + of(r.rows, name).points, 0);
+  assert(["Ana", "Beto", "El modelo"].every((n) => sum(n) === of(table.general, n).points), "las fechas suman lo mismo que la tabla general");
 
   // --- Salir ---
   const ids = (await call("GET", `/groups/${code}`, ana)).body;
-  const betoId = of(ids.standings.general, "Beto").id;
+  const betoId = of(ids.standings, "Beto").id;
   assert((await call("DELETE", `/groups/${code}/members/${ids.me.id}`, beto)).status === 403, "un participante no puede sacar a otro");
   assert((await call("DELETE", `/groups/${code}/members/${ids.me.id}`, ana)).status === 200, "quien creó el grupo puede irse");
   assert((await call("GET", `/groups/${code}`, beto)).body.group.ownerId === betoId, "y el grupo pasa a quien sigue");

@@ -1,7 +1,8 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   GroupDetail,
-  Period,
+  ParticipantId,
+  Round,
   Score,
   StartedMatch,
   UpcomingMatch,
@@ -13,11 +14,13 @@ import {
   savePicks,
 } from "../api/groups";
 import { getAllPredictions } from "../api/client";
+import Evolution from "../components/Evolution";
 import ErrorBanner from "../components/ErrorBanner";
 import { CopyButton, FormError, TextField, primaryButton, secondaryButton } from "../components/Field";
 import Flag from "../components/Flag";
 import PersonalLink, { inviteLink } from "../components/PersonalLink";
 import ScoreInput from "../components/ScoreInput";
+import RoundPicker, { points, roundDays, winnersText } from "../components/RoundPicker";
 import ScreenTitle from "../components/ScreenTitle";
 import Segmented from "../components/Segmented";
 import { TeamsSkeleton } from "../components/Skeletons";
@@ -76,7 +79,7 @@ export default function GroupScreen({ code, leagues }: { code: string; leagues: 
   if (!data) return <TeamsSkeleton />;
 
   const { group, me } = data;
-  const alone = data.standings.general.length === 2;
+  const alone = data.standings.length === 2;
   const link = inviteLink(group.code);
   const message = `Sumate a "${group.name}" en PrediGol y pronosticá los partidos con nosotros: ${link}`;
 
@@ -330,20 +333,21 @@ function PickRow({ match: m, many, league, value, onChange }: { match: UpcomingM
   );
 }
 
+type Period = "general" | "fecha";
+
 const PERIODS: { value: Period; label: string }[] = [
   { value: "general", label: "General" },
-  { value: "semana", label: "Últimos 7 días" },
+  { value: "fecha", label: "Por fecha" },
 ];
 
 /** La tabla en texto, para mandar al grupo de WhatsApp. */
-function standingsMessage({ group, standings }: GroupDetail, period: Period): string {
-  const lines = standings[period].map(
-    (r) =>
-      `${r.position}. ${r.name}: ${r.points} ${r.points === 1 ? "punto" : "puntos"}` +
-      (r.exact > 0 ? ` (${r.exact} ${r.exact === 1 ? "exacto" : "exactos"})` : "")
+function standingsMessage({ group, standings }: GroupDetail, round?: Round): string {
+  const lines = (round?.rows ?? standings).map(
+    (r) => `${r.position}. ${r.name}: ${points(r.points)}` + (r.exact > 0 ? ` (${r.exact} ${r.exact === 1 ? "exacto" : "exactos"})` : "")
   );
-  const title = `*${group.name}*, ${period === "general" ? "tabla general" : "últimos 7 días"}`;
-  return [title, ...lines, "", inviteLink(group.code)].join("\n");
+  const title = `*${group.name}*, ${round ? `fecha ${roundDays(round)}` : "tabla general"}`;
+  const headline = round && round.winners.length > 0 ? [`🏆 ${winnersText(round)}`, ""] : [];
+  return [title, ...headline, ...lines, "", inviteLink(group.code)].join("\n");
 }
 
 type Action = { kind: "salir" } | { kind: "eliminar" } | { kind: "sacar"; id: number; name: string };
@@ -354,12 +358,16 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const body = useRef<HTMLTableSectionElement>(null);
-  const rows = data.standings[period];
-  useFlip(body, period + rows.map((r) => r.id).join());
+  const [roundFrom, setRoundFrom] = useState("");
+  // Se recuerda cuál es y no su lugar: al recargar puede haber una fecha nueva.
+  const round = period === "fecha" ? data.rounds.find((r) => r.from === roundFrom) ?? data.rounds[0] : undefined;
+  const rows = round?.rows ?? data.standings;
+  useFlip(body, period + round?.from + rows.map((r) => r.id).join());
+  const wins = (id: ParticipantId) => (round ? 0 : data.rounds.filter((r) => r.winners.includes(id as number)).length);
   const isOwner = data.group.ownerId === data.me.id;
 
   // Con el modelo son dos filas: el grupo sin nadie más se borra al salir, así que solo se ofrece eliminarlo.
-  const alone = data.standings.general.length === 2;
+  const alone = data.standings.length === 2;
 
   const ask = (action: Action | null) => {
     setError("");
@@ -385,18 +393,19 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
   return (
     <section aria-label="Tabla de posiciones" className="max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented variant="filtro" label="Período" options={PERIODS} value={period} onChange={setPeriod} />
+        {data.rounds.length > 0 && <Segmented variant="filtro" label="Período" options={PERIODS} value={period} onChange={setPeriod} />}
         {rows.some((r) => r.played > 0) && (
           <a
-            href={`https://wa.me/?text=${encodeURIComponent(standingsMessage(data, period))}`}
+            href={`https://wa.me/?text=${encodeURIComponent(standingsMessage(data, round))}`}
             target="_blank"
             rel="noopener noreferrer"
             className={secondaryButton}
           >
-            Compartir tabla
+            {round ? "Compartir fecha" : "Compartir tabla"}
           </a>
         )}
       </div>
+      {round && <RoundPicker rounds={data.rounds} round={round} onChange={(r) => setRoundFrom(r.from)} />}
       <table className="cifras mt-3 w-full table-fixed overflow-hidden rounded-lg bg-panel">
         <thead>
           <tr className="border-b border-linea text-sm text-suave">
@@ -413,6 +422,11 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
               <td className="py-3">
                 <span className={`[overflow-wrap:anywhere] ${r.id === data.me.id ? "font-bold" : ""}`}>{r.name}</span>
                 {r.id === data.me.id && <span className="text-suave"> (vos)</span>}
+                {wins(r.id) > 0 && (
+                  <span className="block text-sm font-semibold">
+                    Ganó {wins(r.id)} {wins(r.id) === 1 ? "fecha" : "fechas"}
+                  </span>
+                )}
                 {r.id === "modelo" && <span className="block text-sm text-suave">Las predicciones de PrediGol</span>}
                 <span className="block text-sm text-suave">
                   {r.played} {r.played === 1 ? "partido" : "partidos"}
@@ -431,8 +445,9 @@ function Standings({ data, onChanged }: { data: GroupDetail; onChanged: () => vo
       </table>
       <p className="mt-3 text-sm text-suave">
         Cuentan los partidos que empiezan después de crear el grupo, con el resultado de los 90 minutos. A igual puntaje,
-        gana quien tiene más exactos.
+        gana quien tiene más exactos.{round && " Cada fecha va de martes a lunes. La gana una persona: el modelo compite, pero no se la lleva."}
       </p>
+      {!round && <Evolution rounds={data.rounds} me={data.me.id} standings={data.standings} />}
       {copy ? (
         <div role="group" aria-label={copy.title} className="desplegar mt-6 rounded-lg bg-panel p-4 sm:p-6">
           <p className="font-semibold [overflow-wrap:anywhere]">{copy.title}</p>
