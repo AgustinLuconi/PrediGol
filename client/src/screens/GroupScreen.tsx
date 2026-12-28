@@ -20,6 +20,7 @@ import { CopyButton, FormError, TextField, primaryButton, secondaryButton } from
 import Flag from "../components/Flag";
 import PersonalLink, { inviteLink } from "../components/PersonalLink";
 import ScoreInput from "../components/ScoreInput";
+import PushSettings from "../components/PushSettings";
 import RoundPicker, { points, roundDays, winnersText } from "../components/RoundPicker";
 import ScreenTitle from "../components/ScreenTitle";
 import Segmented from "../components/Segmented";
@@ -297,6 +298,9 @@ function Picks({ data, leagues, onSaved }: { data: GroupDetail; leagues: LeagueC
           <PickRow key={m.id} match={m} many={data.group.leagues.length > 1} league={leagues.find((l) => l.slug === m.league)} value={values[m.id] ?? null} onChange={(s) => change([[m.id, s]])} />
         ))}
       </ul>
+      <div className="mt-8 max-w-xl">
+        <PushSettings offer />
+      </div>
     </section>
   );
 }

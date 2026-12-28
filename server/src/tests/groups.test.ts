@@ -82,6 +82,8 @@ async function main() {
   delete process.env.DATABASE_URL;
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { createApp } = require("../app");
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { isPushService, sendReminders, useSender } = require("../groups/reminders") as typeof import("../groups/reminders");
   const server = http.createServer(createApp("/no-existe"));
   const base = await listen(server);
 
@@ -189,6 +191,68 @@ async function main() {
   assert((await call("DELETE", `/groups/${caro.code}`, caro.token)).status === 200, "quien lo creó puede eliminarlo aunque haya otros");
   assert((await call("GET", `/groups/${caro.code}`, dani.token)).status === 404 && (await call("GET", "/me", dani.token)).body.groups.length === 0, "y desaparece para todos");
   assert(picksBefore > 0 && (await db.query("SELECT 1 FROM picks")).rows.length === picksBefore, "pero cada uno conserva sus pronósticos");
+
+  // --- Avisos ---
+  assert(isPushService("https://fcm.googleapis.com/fcm/send/x") && isPushService("https://web.push.apple.com/x") && isPushService("https://updates.push.services.mozilla.com/x"), "acepta los servicios de avisos conocidos");
+  assert(!["http://fcm.googleapis.com/x", "https://fcm.googleapis.com.malo.com/x", "https://malofcm.googleapis.com/x", "https://127.0.0.1/x", "https://fcm.googleapis.com:8080/x", "https://a@fcm.googleapis.com/x", "nada"].some(isPushService), "y ninguna otra dirección");
+  const sent: { to: string; message: any; ttl: number }[] = [];
+  let failWith = 0;
+  useSender(async (to, message, ttl) => {
+    if (failWith) throw Object.assign(new Error("falló"), { statusCode: failWith });
+    sent.push({ to: to.endpoint, message, ttl });
+  });
+  const key = (await call("GET", "/push/key")).body.key;
+  assert(key.length === 87 && (await call("GET", "/push/key")).body.key === key, "crea su clave una sola vez");
+  const fran = (await call("POST", "/groups", undefined, { name: "Con avisos", leagues: ["premier-league"], playerName: "Fran" }, "6.6.6.6")).body;
+  const device = (n: number) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, keys: { p256dh: Buffer.alloc(65, 4).toString("base64url"), auth: Buffer.alloc(16, 1).toString("base64url") } });
+  assert((await call("PUT", "/push", undefined, { subscription: device(1) })).status === 401, "para recibir avisos hay que estar jugando");
+  assert((await call("PUT", "/push", fran.token, { subscription: { ...device(1), endpoint: "https://malo.com/" } })).status === 400, "rechaza direcciones ajenas");
+  assert((await call("PUT", "/push", fran.token, { subscription: device(1), welcome: true })).body.delivered === true && sent.pop()!.message.type === "activado", "al activarlos manda uno de prueba");
+
+  // Mediodía argentino, con dos partidos por delante ese día y uno al siguiente a la tarde.
+  const noon = new Date(Math.ceil(Date.now() / DAY) * DAY + 15 * 3_600_000);
+  const after = (hours: number) => new Date(noon.getTime() + hours * 3_600_000);
+  await db.query("DELETE FROM picks");
+  await db.query("DELETE FROM matches WHERE kickoff > now()");
+  const put = (id: number, hours: number) =>
+    db.query("INSERT INTO matches (id, league, kickoff, home, away) VALUES ($1, 'premier-league', $2, $3, 'Visita')", [id, after(hours).toISOString(), `Local ${id}`]);
+  const remindAt = async (hours: number) => {
+    sent.length = 0;
+    await sendReminders(after(hours));
+    return sent.map((x) => `${x.message.count} ${x.message.home}`).join();
+  };
+  // La fuente ya se leyó recién, así que estos partidos no se pisan.
+  await put(801, 3);
+  await put(802, 9);
+  await put(803, 26);
+  assert((await remindAt(-9)) === "", "de madrugada no avisa");
+  assert((await remindAt(0)) === "2 Local 801" && sent[0].message.code === fran.code && sent[0].ttl === 3 * 3600, "avisa los partidos sin pronosticar de las próximas horas");
+  assert((await remindAt(2)) === "" && (await remindAt(8.5)) === "", "no repite un partido ya avisado");
+  assert((await remindAt(23)) === "1 Local 803", "al día siguiente avisa los nuevos");
+  await put(804, 32);
+  assert((await remindAt(24)) === "", "deja pasar varias horas entre un aviso y otro");
+  await call("PUT", "/picks", fran.token, { picks: [{ matchId: 804, home: 1, away: 0 }] });
+  assert((await remindAt(31.5)) === "", "con todo pronosticado no avisa");
+  await call("PUT", "/picks", fran.token, { picks: [{ matchId: 804, home: null }] });
+  await db.query("UPDATE push_subscriptions SET reminded_at = NULL, reminded_until = NULL");
+  failWith = 500;
+  await remindAt(23);
+  failWith = 0;
+  assert((await remindAt(24)) === "2 Local 803", "si el envío falla, lo intenta la próxima vez");
+  await db.query("UPDATE push_subscriptions SET reminded_at = NULL, reminded_until = NULL");
+  failWith = 410;
+  await remindAt(23);
+  failWith = 0;
+  const devices = async () => (await db.query("SELECT 1 FROM push_subscriptions")).rows.length;
+  assert((await devices()) === 0, "olvida el celular que ya no recibe avisos");
+  for (let n = 1; n <= 12; n++) await call("PUT", "/push", fran.token, { subscription: device(n) });
+  assert((await devices()) === 10, "guarda hasta diez dispositivos por persona");
+  await call("DELETE", "/push", fran.token, { endpoint: device(12).endpoint });
+  assert((await devices()) === 9, "se pueden desactivar");
+  assert((await call("POST", "/push/remind")).status === 200, "la tarea programada puede llamarlo sin clave");
+  await call("DELETE", "/me", fran.token);
+  assert((await devices()) === 0, "al borrar los datos se borran también los avisos");
+  useSender(null);
 
   // --- Temporada anterior ---
   const past = (await db.query<{ key: string; matches: any[] }>("SELECT * FROM past_seasons")).rows;

@@ -112,3 +112,8 @@ export const leaveGroup = (code: string, memberId: number) => request("DELETE", 
 export const deleteGroup = (code: string) => request("DELETE", `/groups/${code}`);
 export const savePicks = (picks: { matchId: number; home: number | null; away: number | null }[]) =>
   request<{ saved: number[] }>("PUT", "/picks", { picks });
+
+export const getPushKey = () => request<{ key: string }>("GET", "/push/key");
+export const savePush = (subscription: PushSubscriptionJSON, welcome: boolean) =>
+  request<{ delivered?: boolean }>("PUT", "/push", { subscription, welcome });
+export const removePush = (endpoint: string) => request("DELETE", "/push", { endpoint });

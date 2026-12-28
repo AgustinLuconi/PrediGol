@@ -293,7 +293,7 @@ async function syncLeague(db: Database, league: string): Promise<void> {
 }
 
 /** Si una competición falla, el grupo se muestra igual con lo guardado. */
-async function syncLeagues(db: Database, leagues: string[]) {
+export async function syncLeagues(db: Database, leagues: string[]) {
   await Promise.all(
     leagues.map((league) =>
       syncLeague(db, league).catch((err: Error) => console.warn(`[prode] ${league} sin actualizar: ${err.message}`))
