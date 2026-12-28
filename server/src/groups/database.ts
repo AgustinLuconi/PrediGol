@@ -53,6 +53,15 @@ const SCHEMA = [
     PRIMARY KEY (player_id, match_id)
   )`,
   // Temporadas terminadas, para no volver a pedirlas (services/seasonStore.ts).
+  `ALTER TABLE groups ADD COLUMN IF NOT EXISTS joker_from timestamptz, ADD COLUMN IF NOT EXISTS joker_until timestamptz`,
+  // El partido que cada uno eligió para que valga doble: uno por fecha y por grupo.
+  `CREATE TABLE IF NOT EXISTS jokers (
+    group_id bigint NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    round timestamptz NOT NULL,
+    match_id bigint NOT NULL REFERENCES matches(id),
+    PRIMARY KEY (group_id, player_id, round)
+  )`,
   `CREATE TABLE IF NOT EXISTS past_seasons (
     key text PRIMARY KEY,
     matches jsonb NOT NULL,

@@ -3,6 +3,8 @@ import { AddressInfo } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
 import { Database, useDatabase } from "../groups/database";
 import { clearCache } from "../services/cache";
+import { jokerAllowed, switchJoker } from "../groups/joker";
+import { Played, buildProfiles } from "../groups/medals";
 import { buildRounds, roundStart } from "../groups/rounds";
 import { pointsFor, rank } from "../groups/scoring";
 
@@ -72,6 +74,33 @@ assert(start("2026-12-22T02:59:00Z") === "2026-12-15T03:00:00.000Z", "el lunes a
   assert(won(4, 2) === "1" && won(3, 3) === "1,2" && won(0, 0) === "", "gana quien más suma, se comparte en un empate y sin puntos no gana nadie");
   assert(buildRounds(games, people(4, 2), during + 5 * DAY)[0].winners.join() === "1", "un partido que nunca se jugó no frena el cierre");
   assert(buildRounds([games[1]], people(0, 0), during).length === 0, "sin resultados todavía no hay fecha");
+}
+
+// --- Rachas y medallas ---
+{
+  const game = (matchId: number, hit: boolean, exact = false, joker = false): Played => ({ matchId, kickoff: Date.parse("2026-12-23T18:00:00Z"), hit, exact, joker });
+  const line = (id: number | "modelo", points: number, played = 6, position = 1) => ({ id, name: "", points, exact: 0, played, position });
+  const round = { from: "", to: "", matches: 6, finished: 6, closed: true, winners: [1], rows: [line(1, 9), line("modelo", 5), line(2, 5, 4)] };
+  const ana = [game(1, true, true, true), game(2, true, true), game(3, true, true), game(4, true), game(5, true), game(6, true)];
+  const [a, b] = buildProfiles([{ id: 1, played: ana }, { id: 2, played: [game(1, true, true), game(2, true), game(4, false), game(5, true)] }, { id: 3, played: [] }], [round]);
+  assert(a.streak === 6 && a.best === 6 && b.streak === 1 && b.best === 2, "cuenta la racha actual y la mejor");
+  assert(JSON.stringify(a.medals) === JSON.stringify({ fecha: 1, exactos: 1, racha: 1, modelo: 1, completa: 1, unico: 2, comodin: 1 }), "entrega cada medalla según lo que hizo");
+  assert(Object.values(b.medals).every((n) => n === 0), "empatarle al modelo o dejar partidos sin pronosticar no da medalla");
+}
+
+// --- Reglas del comodín ---
+{
+  const at = (iso: string) => Date.parse(iso);
+  const now = at("2026-12-24T12:00:00Z");
+  const next = at("2026-12-29T03:00:00Z");
+  const period = ({ from, until }: { from: number | null; until: number | null }) => ({ joker_from: from ? new Date(from) : null, joker_until: until ? new Date(until) : null });
+  const off = { joker_from: null, joker_until: null };
+  const on = period(switchJoker(off, true, now));
+  assert(!jokerAllowed(off, next) && !jokerAllowed(on, now) && jokerAllowed(on, next), "el comodín empieza en la fecha siguiente");
+  assert(switchJoker(on, false, now).from === null, "se puede cancelar antes de que empiece");
+  const ending = period(switchJoker(on, false, at("2026-12-30T12:00:00Z")));
+  assert(jokerAllowed(ending, next) && !jokerAllowed(ending, at("2027-01-06T12:00:00Z")), "al apagarlo, la fecha en juego termina con comodín");
+  assert(switchJoker(ending, true, at("2026-12-31T12:00:00Z")).until === null, "y se puede volver atrás");
 }
 
 async function main() {
@@ -191,6 +220,42 @@ async function main() {
   assert((await call("DELETE", `/groups/${caro.code}`, caro.token)).status === 200, "quien lo creó puede eliminarlo aunque haya otros");
   assert((await call("GET", `/groups/${caro.code}`, dani.token)).status === 404 && (await call("GET", "/me", dani.token)).body.groups.length === 0, "y desaparece para todos");
   assert(picksBefore > 0 && (await db.query("SELECT 1 FROM picks")).rows.length === picksBefore, "pero cada uno conserva sus pronósticos");
+
+  // --- Comodín ---
+  const gala = (await call("POST", "/groups", undefined, { name: "Con comodín", leagues: ["premier-league"], playerName: "Gala" }, "5.5.5.5")).body;
+  const hugo = (await call("POST", `/groups/${gala.code}/join`, undefined, { playerName: "Hugo" }, "5.5.5.5")).body;
+  const joker = (token: string, matchId: number, on = true) => call("PUT", `/groups/${gala.code}/joker`, token, { matchId, on });
+  const group = async (token: string) => (await call("GET", `/groups/${gala.code}`, token)).body;
+  const roundOf = (m: any) => roundStart(Date.parse(m.date));
+  const later = (await group(gala.token)).upcoming.filter((m: any, _i: number, all: any[]) => roundOf(m) > roundStart(Date.now()) && all.filter((x) => roundOf(x) === roundOf(m)).length > 2);
+  const [j1, j2, j3] = later;
+  assert(j1.joker === null && (await joker(gala.token, j1.id)).status === 409, "apagado, no se puede elegir comodín");
+  assert((await call("PUT", `/groups/${gala.code}/settings`, hugo.token, { joker: true })).status === 403, "solo lo activa quien administra el grupo");
+  await call("PUT", `/groups/${gala.code}/settings`, gala.token, { joker: true });
+  assert((await joker(gala.token, j1.id)).status === 200 && (await joker(outsider, j1.id)).status === 404, "activado, lo eligen quienes están en el grupo");
+  await joker(gala.token, j2.id);
+  const stateOf = (detail: any, id: number) => detail.upcoming.find((m: any) => m.id === id)?.joker;
+  const chosen = await group(gala.token);
+  assert(stateOf(chosen, j1.id) === "libre" && stateOf(chosen, j2.id) === "elegido", "hay uno por fecha: elegir otro partido lo mueve");
+  assert(stateOf(await group(hugo.token), j2.id) === "libre" && !JSON.stringify(await group(hugo.token)).includes("elegido"), "no revela el comodín ajeno antes del partido");
+  for (const t of [gala.token, hugo.token]) await save(t, j2.id, 2, 0);
+  // Pasa una semana: se corre todo hacia atrás, sin mover la fecha de cada partido respecto del comodín.
+  const originalRound = new Date(roundOf(j2)).toISOString();
+  await db.query("UPDATE groups SET created_at = now() - interval '30 days', joker_from = joker_from - interval '28 days'");
+  await db.query("UPDATE matches SET kickoff = now() - interval '1 minute', home_goals = 2, away_goals = 0 WHERE id = $1", [j2.id]);
+  await db.query("UPDATE jokers SET round = $1 WHERE round = $2", [new Date(roundStart(Date.now() - 60_000)).toISOString(), originalRound]);
+  const scored = await group(hugo.token);
+  assert(of(scored.standings, "Gala").points === 6 && of(scored.standings, "Hugo").points === 3 && of(scored.standings, "Gala").exact === 1, "el partido del comodín vale doble, solo para quien lo eligió");
+  assert(scored.started.find((m: any) => m.id === j2.id).picks.filter((p: any) => p.joker).map((p: any) => p.name).join() === "Gala", "empezado el partido se ve quién lo usó");
+  assert(scored.profiles.find((p: any) => p.id === of(scored.standings, "Gala").id).medals.comodin === 1 && of(scored.standings, "Gala").move !== undefined, "y da su medalla");
+  await joker(gala.token, j2.id, false);
+  assert(of((await group(gala.token)).standings, "Gala").points === 6, "ya jugado no se puede sacar");
+  await db.query("UPDATE matches SET kickoff = now() + interval '1 second' WHERE id = $1", [j3.id]);
+  if (roundStart(Date.now()) === roundStart(Date.now() + 1000)) assert((await joker(gala.token, j3.id)).status === 409, "ni usar otro en la misma fecha");
+  await db.query("UPDATE matches SET kickoff = now() + interval '20 days' WHERE id = $1", [j2.id]);
+  assert(of((await group(gala.token)).standings, "Gala").points === 3, "si el partido pasa a otra fecha, el comodín no corre");
+  await call("DELETE", "/me", gala.token);
+  await call("DELETE", "/me", hugo.token);
 
   // --- Avisos ---
   assert(isPushService("https://fcm.googleapis.com/fcm/send/x") && isPushService("https://web.push.apple.com/x") && isPushService("https://updates.push.services.mozilla.com/x"), "acepta los servicios de avisos conocidos");

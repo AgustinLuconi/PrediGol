@@ -26,6 +26,17 @@ export interface StandingRow {
   exact: number;
   played: number;
   position: number;
+  /** Puestos ganados (o perdidos) en la última fecha. Solo en la tabla general. */
+  move?: number | null;
+}
+
+export type MedalId = "fecha" | "exactos" | "racha" | "modelo" | "completa" | "unico" | "comodin";
+
+export interface Profile {
+  id: number;
+  streak: number;
+  best: number;
+  medals: Record<MedalId, number>;
 }
 
 interface GroupMatch {
@@ -41,11 +52,13 @@ interface GroupMatch {
 export interface UpcomingMatch extends GroupMatch {
   pick: Score | null;
   picked: number;
+  /** `null` si esa fecha se juega sin comodín. */
+  joker: "elegido" | "libre" | "usado" | null;
 }
 
 export interface StartedMatch extends GroupMatch {
   result: Score | null;
-  picks: { id: ParticipantId; name: string; pick: Score | null; points: number | null }[];
+  picks: { id: ParticipantId; name: string; pick: Score | null; joker: boolean; points: number | null }[];
 }
 
 /** Una fecha: los partidos de martes a lunes. */
@@ -60,11 +73,12 @@ export interface Round {
 }
 
 export interface GroupDetail {
-  group: { code: string; name: string; leagues: string[]; ownerId: number };
+  group: { code: string; name: string; leagues: string[]; ownerId: number; joker: { from: string | null; until: string | null } };
   me: Player;
   standings: StandingRow[];
   /** De la más nueva a la más vieja. */
   rounds: Round[];
+  profiles: Profile[];
   upcoming: UpcomingMatch[];
   started: StartedMatch[];
 }
@@ -110,6 +124,8 @@ export const joinGroup = (code: string, playerName?: string) => request<Joined>(
 export const getGroup = (code: string) => request<GroupDetail>("GET", `/groups/${code}`);
 export const leaveGroup = (code: string, memberId: number) => request("DELETE", `/groups/${code}/members/${memberId}`);
 export const deleteGroup = (code: string) => request("DELETE", `/groups/${code}`);
+export const chooseJoker = (code: string, matchId: number, on: boolean) => request("PUT", `/groups/${code}/joker`, { matchId, on });
+export const setJoker = (code: string, joker: boolean) => request("PUT", `/groups/${code}/settings`, { joker });
 export const savePicks = (picks: { matchId: number; home: number | null; away: number | null }[]) =>
   request<{ saved: number[] }>("PUT", "/picks", { picks });
 
